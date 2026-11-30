@@ -4,11 +4,11 @@ import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { useState } from "react";
 import { MAX, PILLAR_NAME, prayerName, PRAYERS, STEP_GOAL, type Pillar, type PrayerId } from "@/lib/constants";
 import { getLang, getName, num } from "@/lib/i18n";
-import { fmtTime, nextPrayer, timesFor, untilText } from "@/lib/prayerTimes";
+import { fmtTime, mosqueDay, nextPrayerAt, untilText } from "@/lib/prayerTimes";
 import { useEffect } from "react";
 import { addDays, birthday, greeting, hijri, keyOf, longDate, ordinal, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
-import { checkinDone, fmt, grade, isMax, portion } from "@/lib/scoring";
+import { checkinDone, dayBand, fmt, grade, isMax, portion } from "@/lib/scoring";
 import type { DayLog, Scores } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { AnimatedNumber, Bar, tap } from "./ui";
@@ -50,7 +50,7 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
   const po = portion(days, prefs, cur);
   const isTodayKey = cur === todayKey();
   let times: Record<string, Date> | null = null;
-  try { times = timesFor(cur, prefs.prayerLoc, prefs.asr); } catch { times = null; }
+  try { times = mosqueDay(cur, prefs.prayerLoc, prefs.asr, prefs.mosque?.[prefs.prayerLoc.id], prefs.gender !== "f").times; } catch { times = null; }
   const nu = nextUp(day, scores, tr("pages {a}–{b}", { a: po.from, b: po.to }), (id) => !isTodayKey || !times || times[id].getTime() <= Date.now(), (id) => prayerName(id, cur, prefs.gender).en);
   const [hintSeen, setHintSeen] = useState(false);
   const t = todayKey();
@@ -126,8 +126,8 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
 
           <div className="pillars">
             <AnimatePresence mode="wait" initial={false}>
-              <motion.p key={grade(scores.total)} className="grade" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
-                {grade(scores.total)}
+              <motion.p key={grade(scores.total, isToday)} className="grade" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18 }}>
+                {scores.total > 0 && <i className={`bdot band-${dayBand(scores.total)}`} aria-hidden="true" />}{grade(scores.total, isToday)}
               </motion.p>
             </AnimatePresence>
             {(Object.keys(MAX) as Pillar[]).map((k) => (
@@ -162,14 +162,15 @@ function NextPrayerChip({ onOpen }: { onOpen: () => void }) {
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 20000); return () => clearInterval(t); }, []);
   const t = todayKey();
   let np;
-  try { np = nextPrayer(t, addDays(t, 1), prefs.prayerLoc, prefs.asr, now); } catch { return null; }
+  try { np = nextPrayerAt(t, addDays(t, 1), prefs.prayerLoc, prefs.asr, prefs.mosque?.[prefs.prayerLoc.id], prefs.gender !== "f", now); } catch { return null; }
   const name = prayerName(np.id, keyOf(np.at), prefs.gender);
-  const ms = np.at.getTime() - now.getTime();
+  const target = np.iqama ?? np.at;
+  const ms = target.getTime() - now.getTime();
   const soon = ms < 15 * 60000;
   return (
     <motion.button className={`prayerchip ${soon ? "soon" : ""}`} onClick={onOpen} whileTap={{ scale: 0.97 }} layout>
       <span className="pc-ico" aria-hidden="true">🕌</span>
-      <span className="pc-main"><b>{tr(name?.en ?? "")}</b> {tr("at")} <b className="num">{fmtTime(np.at, prefs.prayerLoc.tz)}</b></span>
+      <span className="pc-main"><b>{tr(name?.en ?? "")}</b> {np.iqama ? tr("iqāma") : tr("at")} <b className="num">{fmtTime(target, prefs.prayerLoc.tz)}</b></span>
       <motion.span className="pc-in num" key={Math.round(ms / 60000)} initial={{ opacity: 0.4 }} animate={{ opacity: 1 }}>
         {tr("in {t}", { t: untilText(ms, getLang()) })}
       </motion.span>

@@ -8,16 +8,12 @@ import { MAX_PHOTOS } from "@/lib/photos";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { longDate, todayKey } from "@/lib/dates";
+import { BANDS, dayBand } from "@/lib/scoring";
 import { burst, haptic, toast } from "@/lib/fx";
 import { useStore } from "@/lib/store";
-import type { JournalEntry, PhotoRef, Verdict } from "@/lib/types";
+import type { JournalEntry, PhotoRef } from "@/lib/types";
 import { tap } from "./ui";
 
-const VERDICT: Record<Verdict, { label: string; cls: string; dot: string }> = {
-  good: { label: "Good day", cls: "v-good", dot: "🟢" },
-  hard_good: { label: "Hard but good", cls: "v-hardgood", dot: "🟡" },
-  hard: { label: "Hard day", cls: "v-hard", dot: "🔴" },
-};
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const nowHM = () => { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
@@ -100,7 +96,7 @@ function EntryRow({ e, date, onSave, onDelete, onAddPhotos, onRemovePhoto, locke
 }
 
 export default function JournalView() {
-  const { day, cur, update, sheet, docs, polishDay, lookupDocs, setView, locked, requestUnlock } = useStore();
+  const { day, cur, update, sheet, docs, polishDay, lookupDocs, setView, locked, requestUnlock, scores } = useStore();
   const isToday = cur === todayKey();
   const [draft, setDraft] = useState("");
   const [time, setTime] = useState(nowHM());
@@ -159,7 +155,9 @@ export default function JournalView() {
     else toast(r.error || tr("Couldn't polish right now."));
   };
 
-  const v = info?.verdict ? VERDICT[info.verdict] : null;
+  // The day's colour comes from its score (90+ green · 70+ yellow · 50+ red · under 50 black).
+  const band = dayBand(scores.total);
+  const v = scores.total > 0 ? { cls: `v-${band}`, dot: BANDS[band].dot, label: cur === todayKey() && band !== "green" ? tr("{d} so far", { d: tr(BANDS[band].label) }) : BANDS[band].label } : null;
 
   return (
     <>
@@ -169,7 +167,7 @@ export default function JournalView() {
           <h2>{tr("Journal")}<span className="ar">اليوميات</span></h2>
           <AnimatePresence mode="wait">
             {v ? (
-              <motion.span key={info!.verdict} className="vchip" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}>
+              <motion.span key={band} className="vchip" initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.6, opacity: 0 }}>
                 {v.dot} {tr(v.label)}
               </motion.span>
             ) : (
@@ -177,14 +175,14 @@ export default function JournalView() {
             )}
           </AnimatePresence>
         </div>
-        {v && (info?.title || info?.summary) ? (
+        {info?.title || info?.summary ? (
           <div className="vsum">
             {info?.title && <b>{info.title}</b>}
             {info?.summary && <p>{info.summary}</p>}
           </div>
         ) : (
           <p className="sub">
-            {tr("Write what happens through the day. Each entry is timestamped. Your sheet turns the day into a polished Google Doc, fixes the spelling, and rates it as a good, hard-but-good or hard day.")}
+            {tr("Write what happens through the day. Each entry is timestamped. Your sheet turns the day into a polished Google Doc and fixes the spelling. The day's colour comes from your score: 90+ green, 70+ yellow, 50+ red, under 50 black.")}
           </p>
         )}
         <div className="row">

@@ -8,11 +8,13 @@ import { tr } from "@/lib/i18n";
 import { fmt } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
 import { AnimatedNumber, CheckRow, tap } from "./ui";
+import AdhkarSheet, { adhkarWindow } from "./AdhkarSheet";
 
 /** Voluntary acts. Folded by default so the page stays calm; they only ever add points. */
 export default function BonusCard() {
-  const { day, scores, update, cur } = useStore();
+  const { day, scores, update, cur, prefs } = useStore();
   const [open, setOpen] = useState(false);
+  const [guide, setGuide] = useState<"am" | "pm" | null>(null);
   const [rOpen, setROpen] = useState(false);
   const b = day.bonus;
   const rakat = rakatDone(b);
@@ -66,12 +68,26 @@ export default function BonusCard() {
             </div>
 
             <div className="checks">
-              {items.map((it) => (
-                <CheckRow key={it.id} on={b[it.id]} title={it.friday ? `🕌 ${tr(it.label)}` : it.label} sub={it.sub ? tr(it.sub) : it.ar} points={it.pts}
-                  onToggle={set((x) => { x[it.id] = !x[it.id]; })} />
-              ))}
+              {items.map((it) => {
+                const p = it.id === "adhkarAm" ? "am" : it.id === "adhkarPm" ? "pm" : null;
+                const w = p ? adhkarWindow(p, cur, prefs) : null;
+                return (
+                  <div key={it.id} className={p ? "adrow" : undefined}>
+                    <CheckRow on={b[it.id]} title={it.friday ? `🕌 ${tr(it.label)}` : it.label} sub={p && w ? `\u200E${w.from}–${w.to} · ${tr("best time")}` : it.sub ? tr(it.sub) : it.ar} points={it.pts}
+                      onToggle={set((x) => { x[it.id] = !x[it.id]; })} />
+                    {p && (
+                      <motion.button className="adguide" {...tap} onClick={() => { setGuide(p); haptic(8); }}>
+                        <span aria-hidden="true">{p === "am" ? "☀️" : "🌙"}</span>
+                        <span>{tr("When and what to say")}</span>
+                        <span aria-hidden="true">›</span>
+                      </motion.button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <p className="note">{tr("Up to +{n} a day.", { n: BONUS_MAX })}</p>
+            <AdhkarSheet period={guide ?? "am"} open={!!guide} onClose={() => setGuide(null)} />
           </motion.div>
         ) : (
           <motion.div key="sum" className="bonussum" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>

@@ -120,8 +120,23 @@ export const ZERO: Scores = { p: 0, q: 0, w: 0, s: 0, total: 0, bonus: 0 };
 
 export const isMax = (k: keyof typeof MAX, v: number) => v >= MAX[k] - 0.01;
 
-export const grade = (t: number) =>
-  tr(t >= 99.95 ? "Perfect day" : t >= 90 ? "Excellent day" : t >= 75 ? "Strong day" : t >= 50 ? "Steady day" : t > 0 ? "Keep building" : "A fresh page");
+/** Day colour from the score: 90+ green · 70–89 yellow · 50–69 red · under 50 black. */
+export type Band = "green" | "yellow" | "red" | "black";
+export const BANDS: Record<Band, { label: string; dot: string; min: number }> = {
+  green: { label: "Green day", dot: "🟢", min: 90 },
+  yellow: { label: "Yellow day", dot: "🟡", min: 70 },
+  red: { label: "Red day", dot: "🔴", min: 50 },
+  black: { label: "Black day", dot: "⚫", min: 0 },
+};
+export const dayBand = (t: number): Band => (t >= 90 ? "green" : t >= 70 ? "yellow" : t >= 50 ? "red" : "black");
+
+/** The day's name. Today (still being lived) says "so far" until it is green. */
+export const grade = (t: number, live = false) => {
+  if (t >= 99.95) return tr("Perfect day");
+  if (t <= 0) return tr("A fresh page");
+  const b = dayBand(t);
+  return live && b !== "green" ? tr("{d} so far", { d: tr(BANDS[b].label) }) : tr(BANDS[b].label);
+};
 
 export const fmt = (n: number) => Math.round(n * 10) / 10;
 

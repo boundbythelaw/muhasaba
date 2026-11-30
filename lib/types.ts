@@ -127,6 +127,17 @@ export interface Prefs {
   tathbitNext?: number;
   /** Last "What's new" version seen. */
   seenUpdate?: number;
+  /** Your mosque's own times, per place (key = prayerLoc.id). */
+  mosque?: Record<string, MosqueTimes>;
+}
+
+/**
+ * A mosque's timetable for one place. For each prayer: `adhan` "HH:MM" replaces the calculated time;
+ * `iqama` is minutes after the adhan (number) or a fixed "HH:MM". `jumuah` is the Friday prayer.
+ */
+export interface MosqueTimes {
+  name?: string;
+  p: Partial<Record<import("./constants").PrayerId | "jumuah", { adhan?: string; iqama?: number | string }>>;
 }
 
 export interface RunningTimer {

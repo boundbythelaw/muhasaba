@@ -85,7 +85,7 @@ const COLUMNS = [
   ["Last update", "updated", 140],
 ];
 /** Bumped whenever COLUMNS change. The app re-sends every day when it sees a new number. */
-const SCHEMA = 6;
+const SCHEMA = 7;
 
 /**
  * Major updates, newest first (same list as the app's "What's new"). Written to the Updates tab so you can
@@ -119,7 +119,8 @@ const REMIND_HOUR = 22;
 const LETTER_HOUR = 20;
 
 /** Columns the script fills itself; app updates must not wipe them. */
-const MANAGED = ["dayType", "journal", "summary"];
+// The day colour is worked out from the score, so it is not "managed" (kept) like the Doc link and summary.
+const MANAGED = ["journal", "summary"];
 const NCOL = COLUMNS.length;
 const col = (key) => COLUMNS.findIndex((c) => c[1] === key) + 1;
 function colLetter(n) {
@@ -131,11 +132,21 @@ const letter = (key) => colLetter(col(key));
 
 const PRAYER_LABELS = ["Before takbīr", "Mosque (late)", "No mosque", "Excused"];
 const DIFFICULTY = ["Easy", "Normal", "Hard"];
+/** Day colour from the score: 90+ green · 70–89 yellow · 50–69 red · under 50 black. */
 const VERDICT = {
-  good: { label: "Good day", fill: "#D7F2E4", ink: "#146C4B", dot: "🟢" },
-  hard_good: { label: "Hard but good", fill: "#FFF0C7", ink: "#8A5A00", dot: "🟡" },
-  hard: { label: "Hard day", fill: "#FBDCD5", ink: "#A3341F", dot: "🔴" },
+  green: { label: "Green day", fill: "#D7F2E4", ink: "#146C4B", dot: "🟢", min: 90 },
+  yellow: { label: "Yellow day", fill: "#FFF0C7", ink: "#8A5A00", dot: "🟡", min: 70 },
+  red: { label: "Red day", fill: "#FBDCD5", ink: "#A3341F", dot: "🔴", min: 50 },
+  black: { label: "Black day", fill: "#2B2A36", ink: "#FFFFFF", dot: "⚫", min: 0, row: "#DEDCE6" },
 };
+const OLD_VERDICT = { good: "green", hard_good: "yellow", hard: "red" };
+function bandOf(score) {
+  if (score === "" || score === null || score === undefined || isNaN(Number(score))) return "";
+  const n = Number(score);
+  return n >= 90 ? "green" : n >= 70 ? "yellow" : n >= 50 ? "red" : "black";
+}
+/** A stored rating, including the old AI ones (good / hard_good / hard), as a colour key. */
+const vk = (v) => (VERDICT[v] ? v : OLD_VERDICT[v] || "");
 
 const C = {
   night: "#1B1F4B", violet: "#5A3FD6", violetSoft: "#ECE7FF", gold: "#E9A23B", goldSoft: "#FCEFD3",
@@ -299,6 +310,7 @@ function toValues(r, now) {
   return COLUMNS.map(([, key]) => {
     if (key === "date") return new Date(y, m - 1, d);
     if (key === "updated") return now;
+    if (key === "dayType") { const b = bandOf(r.score); return b ? VERDICT[b].label : ""; }
     if (MANAGED.indexOf(key) >= 0) return "";
     const v = r[key];
     if (typeof v === "boolean") return v;
@@ -317,7 +329,7 @@ function savedManaged() {
     if (!docId) return;
     const verdict = r[S("verdict") - 1], title = r[S("title") - 1], summary = r[S("summary") - 1];
     out[date] = {
-      dayType: verdict && VERDICT[verdict] ? VERDICT[verdict].label : "",
+      dayType: VERDICT[vk(verdict)] ? VERDICT[vk(verdict)].label : "",
       journal: F(`=HYPERLINK("${docUrl(docId, tabId)}","Open ↗")`),
       summary: title ? `${title}. ${summary}` : summary || "",
     };
@@ -358,7 +370,7 @@ function setManaged(date, verdict, url, summary) {
   const { index } = rowIndex(sheet);
   const r = index[date];
   if (!r) return;
-  sheet.getRange(r, col("dayType")).setValue(verdict && VERDICT[verdict] ? VERDICT[verdict].label : "");
+  if (VERDICT[vk(verdict)]) sheet.getRange(r, col("dayType")).setValue(VERDICT[vk(verdict)].label);
   if (url) sheet.getRange(r, col("journal")).setFormula(F(`=HYPERLINK("${url}","Open ↗")`));
   sheet.getRange(r, col("summary")).setValue(summary || "");
 }
@@ -415,7 +427,8 @@ function storeJournal(row) {
     const e = { t: String(x.t || ""), text: String(x.text || "") };
     return photos.length ? Object.assign(e, { photos: photos }) : e;
   }));
-  const hash = md5(entriesJson + "|" + shukr);
+  // The day colour is part of it, so the Doc (title, banner, tab dot) follows the score.
+  const hash = md5(entriesJson + "|" + shukr + "|" + bandOf(row.score));
   const meta = JSON.stringify({ longDate: row.longDate || row.date, hijri: row.hijri || "", score: row.score, bonus: row.bonus, bonusList: row.bonusList, salah: row.salah, quran: row.quran, work: row.work, walk: row.walk, portion: row.portion, pages: row.pages, hours: row.hours, steps: row.steps });
   if (!r) {
     r = sh.getLastRow() + 1;
@@ -500,7 +513,8 @@ function processDay(date) {
   }
   // If the AI call failed, keep the previous rating and summary instead of wiping them, and try again later.
   const keepOld = !ai && !!aiError;
-  const verdict = ai && VERDICT[ai.verdict] ? ai.verdict : keepOld ? String(o.verdict || "") : "";
+  // The colour comes from the score (90+ green, 70+ yellow, 50+ red, under 50 black), not from the AI.
+  const verdict = bandOf(meta.score) || vk(keepOld ? String(o.verdict || "") : "");
   const title = ai ? ai.title || "" : keepOld ? String(o.title || "") : "";
   const summary = ai ? ai.summary || "" : keepOld ? String(o.summary || "") : "";
   const shukrOut = (ai && ai.shukr) || shukr;
@@ -723,8 +737,8 @@ function fillDay(body, date, meta, original, polished, shukrRaw, shukrOut, verdi
     .filter(Boolean).join("  ·  ");
   body.appendParagraph(sub).setAttributes(Object.assign({}, base, { [DocumentApp.Attribute.FONT_SIZE]: 10, [DocumentApp.Attribute.FOREGROUND_COLOR]: "#6A6688", [DocumentApp.Attribute.FONT_FAMILY]: "Roboto" }));
 
-  if (verdict) {
-    const v = VERDICT[verdict];
+  if (VERDICT[vk(verdict)]) {
+    const v = VERDICT[vk(verdict)];
     const t = body.appendTable([[`${v.dot}  ${v.label.toUpperCase()}${title ? "  —  " + title : ""}`]]);
     t.setBorderWidth(0);
     const cell = t.getCell(0, 0).setBackgroundColor(v.fill).setPaddingTop(12).setPaddingBottom(12).setPaddingLeft(14).setPaddingRight(14);
@@ -803,7 +817,7 @@ function longKey(k, fr) {
   return fr ? `${WDL_FR[p.wd]} ${p.d} ${MONTHS_FR[p.m - 1]} ${p.y}` : `${WEEKDAYS[p.wd]} ${p.d} ${MONTHS_EN[p.m - 1]} ${p.y}`;
 }
 function tabTitle(date, verdict, title) {
-  const v = verdict && VERDICT[verdict] ? VERDICT[verdict].dot + " " : "";
+  const v = VERDICT[vk(verdict)] ? VERDICT[vk(verdict)].dot + " " : "";
   const t = `${v}${dayLabel(date, appCtx().fr)}${title ? " · " + title : ""}`;
   // Google caps tab names at 50 characters (an emoji counts as two).
   if (t.length <= 50) return t;
@@ -891,11 +905,12 @@ function refreshCover(ym) {
   first.setText(monthLabel(ym, fr));
   first.setHeading(DocumentApp.ParagraphHeading.TITLE);
   first.setAttributes(st({ FONT_FAMILY: "Poppins", FONT_SIZE: 28, BOLD: true, FOREGROUND_COLOR: C.night }));
-  const counts = { good: 0, hard_good: 0, hard: 0 };
+  const counts = { green: 0, yellow: 0, red: 0, black: 0 };
   const scores = [];
   dates.forEach((d) => {
     const i = info[d] || {};
-    if (counts[i.verdict] != null) counts[i.verdict]++;
+    const b = bandOf(i.meta && i.meta.score) || vk(i.verdict);
+    if (counts[b] != null) counts[b]++;
     if (i.meta && i.meta.score !== "" && i.meta.score != null && !isNaN(Number(i.meta.score))) scores.push(Number(i.meta.score));
   });
   const sub = [fr ? `${dates.length} jour${dates.length > 1 ? "s" : ""} écrit${dates.length > 1 ? "s" : ""}` : `${dates.length} day${dates.length > 1 ? "s" : ""} written`]
@@ -906,7 +921,7 @@ function refreshCover(ym) {
     .setAttributes(st({ FONT_FAMILY: "Roboto", FONT_SIZE: 9.5, ITALIC: true, BOLD: false, FOREGROUND_COLOR: "#8A86A6" })).setSpacingAfter(16);
   dates.forEach((d) => {
     const i = info[d] || {};
-    const v = i.verdict && VERDICT[i.verdict];
+    const v = VERDICT[bandOf(i.meta && i.meta.score) || vk(i.verdict)];
     const p = body.appendParagraph("");
     p.setAttributes(st({ FONT_FAMILY: "Lora", FONT_SIZE: 12, BOLD: false, ITALIC: false, FOREGROUND_COLOR: C.night })).setSpacingBefore(6).setSpacingAfter(i.summary ? 1 : 6);
     p.appendText(v ? v.dot + "  " : "⚪  ");
@@ -1122,7 +1137,11 @@ function videoPart(v) {
   if (!/^p[a-z0-9]{4,24}$/.test(id) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^video\//.test(mime)) throw new Error("Bad video");
   if (!(total > 0) || total > 2048 * 1024 * 1024) throw new Error("Video too large (2 GB max).");
   const props = PropertiesService.getScriptProperties();
-  const key = "VUP_" + id;
+  // "direct": the phone sends the video straight to Google Drive (fast); this script only opens the upload
+  // and checks on it. The upload link is made for the app's web address so the phone is allowed to use it.
+  const origin = /^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(String(v.origin || "")) ? String(v.origin) : "";
+  const direct = !!v.direct && !!origin;
+  const key = (direct ? "VUPD_" : "VUP_") + id;
   const name = `${date} · ${id}.${/webm/.test(mime) ? "webm" : /quicktime/.test(mime) ? "mov" : "mp4"}`;
   let session = props.getProperty(key);
   if (!session) {
@@ -1132,7 +1151,7 @@ function videoPart(v) {
     const res = UrlFetchApp.fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true", {
       method: "post",
       contentType: "application/json; charset=UTF-8",
-      headers: { Authorization: "Bearer " + ScriptApp.getOAuthToken(), "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(total) },
+      headers: Object.assign({ Authorization: "Bearer " + ScriptApp.getOAuthToken(), "X-Upload-Content-Type": mime, "X-Upload-Content-Length": String(total) }, direct ? { Origin: origin } : {}),
       payload: JSON.stringify({ name: name, parents: [folder.getId()], mimeType: mime }),
       muteHttpExceptions: true,
     });
@@ -1141,7 +1160,7 @@ function videoPart(v) {
     session = loc;
     props.setProperty(key, session);
   }
-  const bytes = v.data ? Utilities.base64Decode(String(v.data)) : null;
+  const bytes = !direct && v.data ? Utilities.base64Decode(String(v.data)) : null;
   const offset = Number(v.offset) || 0;
   const res = UrlFetchApp.fetch(session, {
     method: "put",
@@ -1159,7 +1178,7 @@ function videoPart(v) {
   if (code === 308) {
     const range = res.getHeaders().Range || res.getHeaders().range || "";
     const m = /bytes=0-(\d+)/.exec(range);
-    return { next: m ? Number(m[1]) + 1 : 0 };
+    return direct ? { next: m ? Number(m[1]) + 1 : 0, session: session } : { next: m ? Number(m[1]) + 1 : 0 };
   }
   if (code === 404 || code === 410) { props.deleteProperty(key); return { next: 0, restart: true }; }
   throw new Error("Drive upload error " + code + ": " + res.getContentText().slice(0, 160));
@@ -1170,6 +1189,14 @@ function videoPart(v) {
  * It sends a tiny test video to Drive the same way the app does, asks for any missing permission,
  * and writes the result in the log. The test file is deleted afterwards.
  */
+/** Opens a direct upload link for the app's address and logs it (for checking that direct uploads are allowed). */
+function testDirectSession() {
+  const id = "ptest" + Date.now().toString(36);
+  const r = videoPart({ id: id, date: Utilities.formatDate(new Date(), "UTC", "yyyy-MM-dd"), mime: "video/mp4", total: 1048576, direct: true, origin: "https://muhasaba.applicat.workers.dev" });
+  console.log(JSON.stringify(r));
+  return r;
+}
+
 function testVideoUpload() {
   const bytes = Utilities.newBlob("muhasaba video test").getBytes();
   const id = "ptest" + Date.now().toString(36);
@@ -1420,7 +1447,7 @@ function formatLog(sh) {
   Object.keys(VERDICT).forEach((k) => {
     const v = VERDICT[k];
     rules.push(SpreadsheetApp.newConditionalFormatRule().whenTextEqualTo(v.label).setBackground(v.fill).setFontColor(v.ink).setRanges([body("dayType")]).build());
-    rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(`=${dt}="${v.label}"`).setBackground(v.fill).setRanges([all]).build());
+    rules.push(SpreadsheetApp.newConditionalFormatRule().whenFormulaSatisfied(`=${dt}="${v.label}"`).setBackground(v.row || v.fill).setRanges([all]).build());
   });
   rules.push(SpreadsheetApp.newConditionalFormatRule().setGradientMinpointWithValue(C.redSoft, SpreadsheetApp.InterpolationType.NUMBER, "30")
     .setGradientMidpointWithValue(C.amberSoft, SpreadsheetApp.InterpolationType.NUMBER, "70")
@@ -1764,9 +1791,9 @@ function buildInsights() {
     : `No day under ${BAD_DAY} yet. Al-ḥamdu lillāh.`,
     ["After…", "Times", "That day", "Next day", "Better", "Same", "Worse"], [
       reb(`a day under ${BAD_DAY}`, badNext),
-      reb("a Hard day (journal)", nextOf((d) => d.dayType === VERDICT.hard.label)),
-      reb("a Hard but good day", nextOf((d) => d.dayType === VERDICT.hard_good.label)),
-      reb("a Good day", nextOf((d) => d.dayType === VERDICT.good.label)),
+      reb("a black day (under 50)", nextOf((d) => d.score < 50)),
+      reb("a red day (50–69)", nextOf((d) => d.score >= 50 && d.score < 70)),
+      reb("a yellow day (70–89)", nextOf((d) => d.score >= 70 && d.score < 90)),
       reb("a day at 85+", nextOf((d) => d.score >= 85)),
     ]);
 
@@ -1774,7 +1801,7 @@ function buildInsights() {
   const ck = days.filter((d) => d.ck);
   if (ck.length < 7) needs("What comes with your bad days", ck.length, 7, "evening check-ins");
   else {
-    const bad = ck.filter((d) => d.score < BAD_DAY || d.dayType === VERDICT.hard.label), rest = ck.filter((d) => bad.indexOf(d) < 0);
+    const bad = ck.filter((d) => d.score < BAD_DAY), rest = ck.filter((d) => bad.indexOf(d) < 0);
     const share = (xs, f) => pc(xs.filter(f).length, xs.length);
     const fac = [
       ["Slept under 6 h", (d) => d.sleepH != null && d.sleepH < 6],
@@ -1981,8 +2008,8 @@ function buildInsights() {
   }), {}, { scale: [2], chart: { type: "line", cols: [2, 3, 4], title: "Score, salah and Qurʾān by month", colors: [C.night, C.violet, C.gold] } });
 
   /* ---- Day types & bonus ---- */
-  block("How your days felt (journal)", "", ["Day type", "Days", "Avg score", "Avg sleep (h)", "Phone a lot"], Object.keys(VERDICT).map((v) => {
-    const xs = days.filter((d) => d.dayType === VERDICT[v].label);
+  block("Your days by colour", "", ["Day colour", "Days", "Avg score", "Avg sleep (h)", "Phone a lot"], Object.keys(VERDICT).map((v) => {
+    const xs = days.filter((d) => bandOf(d.score) === v);
     return [VERDICT[v].label, xs.length, r1(avgOf(xs.map((d) => d.score))), r1(avgOf(xs.map((d) => d.sleepH).filter((x) => x != null))), pc(xs.filter((d) => d.phone === "A lot").length, xs.filter((d) => d.phone).length)];
   }), {}, { chart: { type: "pie", cols: [1], title: "Good / hard-but-good / hard days", colors: [C.green, C.gold, C.red] } });
   section("✦", "Voluntary deeds & dhikr", "gold");
@@ -2198,9 +2225,9 @@ function buildDashboard(force) {
     ["Last 7 days average", `=IFERROR(ROUND(AVERAGEIFS(${L("score")},${L("date")},">="&(TODAY()-6)),0),"–")`, "0", C.goldSoft],
     ["All-time average", `=IFERROR(ROUND(AVERAGE(${L("score")}),0),"–")`, "0", C.violetSoft],
     ["Best day", `=IFERROR(MAX(${L("score")}),"–")`, "0", C.violetSoft],
-    ["🟢 Good days", `=COUNTIF(${L("dayType")},"${VERDICT.good.label}")`, "0", VERDICT.good.fill],
-    ["🟡 Hard but good", `=COUNTIF(${L("dayType")},"${VERDICT.hard_good.label}")`, "0", VERDICT.hard_good.fill],
-    ["🔴 Hard days", `=COUNTIF(${L("dayType")},"${VERDICT.hard.label}")`, "0", VERDICT.hard.fill],
+    ["🟢 Green days (90+)", `=COUNTIF(${L("score")},">=90")`, "0", VERDICT.green.fill],
+    ["🟡 Yellow days (70–89)", `=COUNTIFS(${L("score")},">=70",${L("score")},"<90")`, "0", VERDICT.yellow.fill],
+    ["🔴 Red · ⚫ black (under 70)", `=COUNTIFS(${L("score")},">=0",${L("score")},"<70")`, "0", VERDICT.red.fill],
     ["Prayers in the mosque", `=IFERROR((COUNTIF(${prayers},"Before takbīr")+COUNTIF(${prayers},"Mosque (late)"))/(COUNTA(${prayers})-COUNTIF(${prayers},"Excused")),"–")`, "0%", C.violetSoft],
     ["Before the takbīr", `=COUNTIF(${prayers},"Before takbīr")`, "0", C.violetSoft],
     ["Pages memorised", `=SUM(${L("pages")})`, "0", C.violetSoft],

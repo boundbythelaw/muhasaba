@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { THEME_KEY } from "@/lib/constants";
 import { addDays, shortDate, todayKey } from "@/lib/dates";
 import { haptic, subscribeFx, toast, type FloatEvt } from "@/lib/fx";
-import { fmt, grade, scoreDay } from "@/lib/scoring";
+import { dayBand, fmt, grade, scoreDay } from "@/lib/scoring";
 import { useStore, type View } from "@/lib/store";
 import { tap } from "./ui";
 import { statusLine } from "./SheetCard";
@@ -199,8 +199,8 @@ export function MiniScore() {
         <motion.button className="mini" aria-label={tr("Back to top")} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
           initial={{ y: -80 }} animate={{ y: 0 }} exit={{ y: -80 }} transition={{ type: "spring", stiffness: 380, damping: 30 }}>
           <span className="mini-in">
-            <b className="num">{Math.round(scores.total)}</b>
-            <span className="mini-t">{cur === todayKey() ? tr("Today") : shortDate(cur)} · {grade(scores.total)}</span>
+            <b className={`num band-${dayBand(scores.total)}`}>{Math.round(scores.total)}</b>
+            <span className="mini-t">{cur === todayKey() ? tr("Today") : shortDate(cur)} · {grade(scores.total, cur === todayKey())}</span>
             <span className="mini-bars" aria-hidden="true">
               {(["p", "q", "w", "s"] as const).map((k) => (
                 <i key={k} className={`mb-${k}`}><motion.em initial={false} animate={{ width: `${(scores[k] / MAX[k]) * 100}%` }} /></i>

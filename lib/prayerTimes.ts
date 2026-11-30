@@ -1,5 +1,6 @@
 import { CalculationMethod, Coordinates, HighLatitudeRule, Madhab, PrayerTimes } from "adhan";
 import type { PrayerId } from "./constants";
+import type { MosqueTimes } from "./types";
 import { parseKey } from "./dates";
 
 export type MethodId = "mwl" | "ummalqura" | "egypt" | "isna" | "france12";
@@ -95,4 +96,65 @@ export function currentPrayer(t: DayTimes, now = new Date()): PrayerId | null {
     return id;
   }
   return null;
+}
+
+/* ---------- Your mosque's own times ---------- */
+
+/** UTC offset (ms) of a time zone at a moment. */
+function tzOffset(at: number, tz: string) {
+  try {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    const p = Object.fromEntries(f.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+    return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - at;
+  } catch { return -new Date(at).getTimezoneOffset() * 60000; }
+}
+/** "HH:MM" on a calendar day, in the place's time zone. */
+export function atTime(dateKey: string, hm: string, tz: string): Date | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hm || "");
+  if (!m) return null;
+  const [y, mo, d] = dateKey.split("-").map(Number);
+  const guess = Date.UTC(y, mo - 1, d, +m[1], +m[2]);
+  return new Date(guess - tzOffset(guess, tz));
+}
+
+export interface MosqueDay {
+  /** Adhan times: the mosque's when set, otherwise calculated. */
+  times: DayTimes;
+  /** Iqāma (when the prayer starts in the mosque), only where the mosque times are set. */
+  iqama: Partial<Record<PrayerId, Date>>;
+  /** Which adhan times come from the mosque instead of the calculation. */
+  fromMosque: Partial<Record<PrayerId, boolean>>;
+  name?: string;
+}
+
+const isFri = (k: string) => parseKey(k).getDay() === 5;
+
+/** The day's times with your mosque's timetable applied (Friday Dhuhr uses the Jumuʿah time if set). */
+export function mosqueDay(dateKey: string, loc: PrayerLocation, asr: "standard" | "hanafi", mosque?: MosqueTimes, men = true): MosqueDay {
+  const times = { ...timesFor(dateKey, loc, asr) };
+  const iqama: Partial<Record<PrayerId, Date>> = {};
+  const fromMosque: Partial<Record<PrayerId, boolean>> = {};
+  if (!mosque) return { times, iqama, fromMosque };
+  for (const id of ["subh", "dhuhr", "asr", "maghrib", "isha"] as PrayerId[]) {
+    const cfg = id === "dhuhr" && men && isFri(dateKey) && mosque.p.jumuah ? mosque.p.jumuah : mosque.p[id];
+    if (!cfg) continue;
+    const a = cfg.adhan ? atTime(dateKey, cfg.adhan, loc.tz) : null;
+    if (a) { times[id] = a; fromMosque[id] = true; }
+    const q = cfg.iqama;
+    const iq = typeof q === "number" && q > 0 ? new Date(times[id].getTime() + q * 60000) : typeof q === "string" ? atTime(dateKey, q, loc.tz) : null;
+    if (iq) iqama[id] = iq;
+  }
+  return { times, iqama, fromMosque, name: mosque.name };
+}
+
+/** Next prayer with the mosque's times: counts down to the iqāma when there is one. */
+export function nextPrayerAt(today: string, tomorrow: string, loc: PrayerLocation, asr: "standard" | "hanafi", mosque?: MosqueTimes, men = true, now = new Date()) {
+  const order: PrayerId[] = ["subh", "dhuhr", "asr", "maghrib", "isha"];
+  const d = mosqueDay(today, loc, asr, mosque, men);
+  for (const id of order) {
+    const at = d.times[id], iq = d.iqama[id];
+    if ((iq ?? at).getTime() > now.getTime()) return { id, at, iqama: iq, tomorrow: false };
+  }
+  const t = mosqueDay(tomorrow, loc, asr, mosque, men);
+  return { id: "subh" as PrayerId, at: t.times.subh, iqama: t.iqama.subh, tomorrow: true };
 }

@@ -1,4 +1,5 @@
 import { getPhoto, posterId, toBase64 } from "./photos";
+import { directVideoUpload } from "./driveUpload";
 import { postToSheet } from "./sheetSync";
 import type { PhotoRef } from "./types";
 
@@ -28,6 +29,9 @@ async function sendVideo(url: string, id: string, date: string, onPart: (f: numb
   if (!rec) throw new Error("missing");
   const total = rec.blob.size, mime = rec.blob.type || "video/mp4";
   const base = { id, date, mime, total, future: true };
+  const dir = await directVideoUpload(url, base, rec.blob, onPart);
+  if (dir.drive) return dir.drive;
+  if (!dir.fallback) throw fail(`video at ${Math.round((dir.at ?? 0) * 100)}%`, { error: dir.error });
   let res = await postToSheet(url, { video: base }, true);
   let chunk = CHUNK, misses = 0;
   for (let guard = 0; guard < 2000; guard++) {

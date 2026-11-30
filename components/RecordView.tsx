@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { MAX, PILLAR_NAME, PRAYERS, STEP_GOAL, type Pillar } from "@/lib/constants";
 import { addDays, birthday, keyOf, parseKey, shortDate, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
-import { fmt, isMax, pagesBefore, scoreDay } from "@/lib/scoring";
+import { dayBand, fmt, isMax, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
 import SheetCard from "./SheetCard";
 import { ProfileCard } from "./Profile";
@@ -105,7 +105,7 @@ export default function RecordView() {
               <motion.button key={d} className={d === cur ? "on" : ""} onClick={() => open(d)} aria-label={`${d}${v != null ? `, score ${Math.round(v)}` : ""}`} whileTap={{ scale: 0.9 }}>
                 {v != null && <>
                   <small className="num">{Math.round(v)}</small>
-                  <motion.div className={`b ${v >= 90 ? "hi" : v < 50 ? "lo" : ""}`} initial={{ height: 0 }} animate={{ height: `${Math.max(v, 2)}%` }} transition={{ delay: i * 0.03, type: "spring", stiffness: 140, damping: 18 }} />
+                  <motion.div className={`b band-${dayBand(v)}`} initial={{ height: 0 }} animate={{ height: `${Math.max(v, 2)}%` }} transition={{ delay: i * 0.03, type: "spring", stiffness: 140, damping: 18 }} />
                 </>}
               </motion.button>
             );
@@ -147,9 +147,8 @@ export default function RecordView() {
           {Array.from({ length: lead }, (_, i) => <div key={`l${i}`} />)}
           {Array.from({ length: dim }, (_, i) => {
             const d = keyOf(new Date(y, m, i + 1)), v = total(d), isBd = !!bd && m === bd.month - 1 && i + 1 === bd.day;
-            const style = v != null ? { background: `color-mix(in srgb, var(--accent) ${Math.round(15 + v * 0.85)}%, var(--raised))`, color: v >= 55 ? "var(--accent-ink)" : "var(--ink)" } : undefined;
             return (
-              <motion.button key={d} className={`${d === cur ? "on" : ""} ${isBd ? "bd" : ""}`} disabled={d > t} style={style} onClick={() => open(d)}
+              <motion.button key={d} className={`${d === cur ? "on" : ""} ${isBd ? "bd" : ""} ${v != null ? "cell-" + dayBand(v) : ""}`} disabled={d > t} onClick={() => open(d)}
                 aria-label={`${d}${v != null ? `, score ${Math.round(v)}` : ""}`} whileTap={{ scale: 0.88 }}>
                 <span className="num">{i + 1}</span>{v != null && <small className="num">{Math.round(v)}</small>}
               </motion.button>

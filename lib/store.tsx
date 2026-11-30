@@ -7,6 +7,7 @@ import { ask, burst, floatPoints, haptic, pointOf, toast } from "./fx";
 import { countWords, GRACE_MS, isSealed, overwrites, UNLOCK_MINUTES, UNLOCK_WORDS } from "./guard";
 import { isMax, normalizeDay, scoreDay, ZERO } from "./scoring";
 import { buildRow, EMPTY_SHEET, postToSheet, type SheetState, type SyncStatus } from "./sheetSync";
+import { directVideoUpload } from "./driveUpload";
 import type { DayLog, DocInfo, Prefs, Scores, StoredData, Timers } from "./types";
 import { fromBase64, getPhoto, posterId, putPhoto, toBase64 } from "./photos";
 import type { PhotoRef } from "./types";
@@ -467,6 +468,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
       wake = await nav.wakeLock?.request("screen").catch(() => null) ?? null;
       const base = { id, date, mime, total };
+      // Fast way first: straight from the phone to Google Drive.
+      const dir = await directVideoUpload(sh.url, base, rec.blob, (f) => setPhotoUp((u) => ({ ...u, progress: { ...u.progress, [id]: f } })));
+      if (dir.drive) { const d = dir.drive; setRef((p) => { p.drive = d; }); done(); return; }
+      if (!dir.fallback) {
+        fail(dir.error === "offline" ? { ok: false, error: "offline" }
+          : { ok: false, error: tr("The video upload was cut off at {n}%. It carries on by itself from there.", { n: Math.round((dir.at ?? 0) * 100) }) });
+        return;
+      }
       let res = await postToSheet(sh.url, { video: base }, true);
       if (!res.ok && res.error === "unreachable") {
         fail({ ok: false, error: tr("Your Apps Script didn't answer for the video. Make sure the newest Code.gs is pasted, then Déployer → Gérer les déploiements → ✏️ → Nouvelle version. It retries by itself.") });
