@@ -12,7 +12,7 @@ import type { MosqueTimes } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import type { PrayerMark } from "@/lib/types";
 import { BottomSheet } from "./Sheets";
-import { CardShell, Segmented, tap } from "./ui";
+import { CardShell, Disclose, Segmented, tap } from "./ui";
 
 const MARKS = [
   { v: 2 as PrayerMark, label: "Before takbīr", jlabel: "Before the khuṭbah", sub: "8", tone: "top" },
@@ -143,7 +143,7 @@ export default function SalahCard() {
 
       <motion.button className="locbar" onClick={() => { setLocOpen(true); haptic(6); }} whileTap={{ scale: 0.98 }}>
         <span aria-hidden="true">📍</span>
-        <b>{mosque?.name ? `${mosque.name} · ${prefs.prayerLoc.label}` : prefs.prayerLoc.label}</b>
+        <b>{prefs.prayerLoc.label}</b>
         <span className="muted">{mosque && Object.keys(mosque.p).length ? tr("Your mosque's times") : METHOD_NAME[resolveMethod(prefs.prayerLoc)]}{times ? ` · ${tr("Sunrise")} ${fmtTime(times.sunrise, tz)}` : ""}</span>
         <span className="change">{tr("Change")}</span>
       </motion.button>
@@ -198,46 +198,44 @@ function LocationSheet({ open, onClose }: { open: boolean; onClose: () => void }
     <BottomSheet open={open} onClose={onClose} label="Prayer times">
       <div className="sheet-body">
         <h3>{tr("Prayer times")}</h3>
-        <div className="locgrid">
-          {PRESETS.map((p) => (
-            <motion.button key={p.id} className={`loccity ${cur.id === p.id ? "on" : ""}`} onClick={() => pick(p)} {...tap}>
-              <span aria-hidden="true">{p.id === "makkah" ? "🕋" : p.id === "madinah" ? "🕌" : p.id === "brussels" ? "🇧🇪" : "🇬🇳"}</span>
-              <b>{p.label}</b>
-            </motion.button>
-          ))}
-        </div>
-        <motion.button className={`btn ghost big ${cur.id === "gps" ? "gpson" : ""}`} onClick={useGps} disabled={busy} {...tap}>
-          {busy ? <span className="spinner" aria-hidden="true" /> : "📍 "}{cur.id === "gps" ? tr("Update my location") : tr("Use my current location")}
-        </motion.button>
-        {err && <p className="err">{err}</p>}
-
-        {t && (
-          <div className="timetable">
-            {(["subh", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const).map((k) => (
-              <div key={k} className={k === "sunrise" ? "sr" : ""}>
-                <span>{tr(k === "sunrise" ? "Sunrise" : PRAYERS.find((p) => p.id === k)!.en)}</span>
-                <b className="num">{fmtTime(t![k], cur.tz)}</b>
-              </div>
+        <MosqueEditor />
+        <Disclose label={tr("City & calculation · {city}", { city: cur.label })}>
+          <div className="locgrid">
+            {PRESETS.map((p) => (
+              <motion.button key={p.id} className={`loccity ${cur.id === p.id ? "on" : ""}`} onClick={() => pick(p)} {...tap}>
+                <span aria-hidden="true">{p.id === "makkah" ? "🕋" : p.id === "madinah" ? "🕌" : p.id === "brussels" ? "🇧🇪" : "🇬🇳"}</span>
+                <b>{p.label}</b>
+              </motion.button>
             ))}
           </div>
-        )}
-
-        <div className="lab">{tr("Asr time")}</div>
-        <Segmented ariaLabel={tr("Asr time")} value={prefs.asr}
-          options={[{ value: "standard", label: "Standard", sub: "Shāfiʿī · Mālikī · Ḥanbalī" }, { value: "hanafi", label: "Ḥanafī", sub: tr("later") }]}
-          onSelect={(v) => { setPrefs({ asr: v as "standard" | "hanafi" }); haptic(8); }} />
-
-        <div className="lab">{tr("Calculation method")}</div>
-        <div className="row">
-          {methods.map((m) => (
-            <motion.button key={m} className={`pill ${cur.method === m ? "on" : ""}`} {...tap}
-              onClick={() => { setPrefs({ prayerLoc: { ...cur, method: m } }); haptic(6); }}>
-              {m === "auto" ? `${tr("Automatic")} · ${METHOD_NAME[resolveMethod({ ...cur, method: "auto" })]}` : METHOD_NAME[m]}
-            </motion.button>
-          ))}
-        </div>
-        <MosqueEditor />
-        <p className="sheet-msg">{tr("Times are calculated on your phone and work offline. Set your mosque's own times above and they replace the calculation.")}</p>
+          <motion.button className={`btn ghost big ${cur.id === "gps" ? "gpson" : ""}`} onClick={useGps} disabled={busy} {...tap}>
+            {busy ? <span className="spinner" aria-hidden="true" /> : "📍 "}{cur.id === "gps" ? tr("Update my location") : tr("Use my current location")}
+          </motion.button>
+          {err && <p className="err">{err}</p>}
+          {t && (
+            <div className="timetable">
+              {(["subh", "sunrise", "dhuhr", "asr", "maghrib", "isha"] as const).map((k) => (
+                <div key={k} className={k === "sunrise" ? "sr" : ""}>
+                  <span>{tr(k === "sunrise" ? "Sunrise" : PRAYERS.find((p) => p.id === k)!.en)}</span>
+                  <b className="num">{fmtTime(t![k], cur.tz)}</b>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="lab">{tr("Asr time")}</div>
+          <Segmented ariaLabel={tr("Asr time")} value={prefs.asr}
+            options={[{ value: "standard", label: "Standard", sub: "Shāfiʿī · Mālikī · Ḥanbalī" }, { value: "hanafi", label: "Ḥanafī", sub: tr("later") }]}
+            onSelect={(v) => { setPrefs({ asr: v as "standard" | "hanafi" }); haptic(8); }} />
+          <div className="lab">{tr("Calculation method")}</div>
+          <div className="row">
+            {methods.map((m) => (
+              <motion.button key={m} className={`pill ${cur.method === m ? "on" : ""}`} {...tap}
+                onClick={() => { setPrefs({ prayerLoc: { ...cur, method: m } }); haptic(6); }}>
+                {m === "auto" ? `${tr("Automatic")} · ${METHOD_NAME[resolveMethod({ ...cur, method: "auto" })]}` : METHOD_NAME[m]}
+              </motion.button>
+            ))}
+          </div>
+        </Disclose>
         <motion.button className="btn big" onClick={onClose} {...tap}>{tr("Done")}</motion.button>
       </div>
     </BottomSheet>
@@ -254,7 +252,6 @@ function MosqueEditor() {
   const { prefs, setPrefs } = useStore();
   const loc = prefs.prayerLoc;
   const m: MosqueTimes = prefs.mosque?.[loc.id] ?? { p: {} };
-  const [open, setOpen] = useState(Object.keys(m.p).length > 0);
   let calc: ReturnType<typeof timesFor> | null = null;
   try { calc = timesFor(todayKey(), loc, prefs.asr); } catch { calc = null; }
   const save = (next: MosqueTimes) => {
@@ -270,46 +267,33 @@ function MosqueEditor() {
   };
   return (
     <div className="mosque">
-      <button className="mq-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
-        <span aria-hidden="true">🕌</span>
-        <b>{tr("Your mosque's times")}</b>
-        <small>{Object.keys(m.p).length ? tr("{n} set", { n: Object.keys(m.p).length }) : tr("optional")}</small>
-        <span className="mq-chev" aria-hidden="true">{open ? "▴" : "▾"}</span>
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ overflow: "hidden" }}>
-            <p className="sheet-msg">{tr("For {city}. Leave a time empty to use the calculated one. Iqāma is when the prayer starts in the mosque: the countdown goes to it.", { city: loc.label })}</p>
-            <input className="inp" placeholder={tr("Mosque name (optional)")} defaultValue={m.name ?? ""} onBlur={(e) => { if ((e.target.value.trim() || undefined) !== m.name) save({ ...m, name: e.target.value }); }} />
-            <div className="mq-grid">
-              <span className="mq-h" /><span className="mq-h">{tr("Adhan")}</span><span className="mq-h">{tr("Iqāma")}</span>
-              {MROWS.map(({ id, en }) => {
-                const row = m.p[id] ?? {};
-                const fixed = typeof row.iqama === "string";
-                const ph = id === "jumuah" ? "" : calc ? fmtTime(calc[id as import("@/lib/constants").PrayerId], loc.tz) : "";
-                return (
-                  <div className="mq-row" key={id}>
-                    <span className="mq-n">{tr(en)}{id === "jumuah" && <small>{tr("Fridays")}</small>}</span>
-                    <label className={`mq-time ${row.adhan ? "set" : ""}`}>
-                      <input type="time" value={row.adhan ?? ""} onChange={(e) => setRow(id, { adhan: e.target.value })} aria-label={`${tr(en)} ${tr("Adhan")}`} />
-                      {!row.adhan && <span className="mq-ph num">{ph || "–"}</span>}
-                    </label>
-                    <div className="mq-iq">
-                      <select value={fixed ? "fixed" : String(row.iqama ?? 0)} aria-label={`${tr(en)} ${tr("Iqāma")}`}
-                        onChange={(e) => setRow(id, { iqama: e.target.value === "fixed" ? (fixed ? row.iqama : "") || "13:30" : Number(e.target.value) })}>
-                        {IQ_OPTS.map((n) => <option key={n} value={n}>{n ? `+${n} min` : "—"}</option>)}
-                        <option value="fixed">{tr("Fixed time")}</option>
-                      </select>
-                      {fixed && <input type="time" value={String(row.iqama)} onChange={(e) => setRow(id, { iqama: e.target.value })} aria-label={`${tr(en)} ${tr("Iqāma")}`} />}
-                    </div>
-                  </div>
-                );
-              })}
+      <div className="mq-title"><b>🕌 {tr("Your mosque's times")}</b>{Object.keys(m.p).length > 0 && <button className="linkbtn" onClick={() => { save({ p: {} }); haptic(8); }}>{tr("Reset")}</button>}</div>
+      <p className="mq-help">{tr("Grey times are calculated. Tap one to set your mosque's time. Iqāma is when the prayer starts: the countdown goes to it.")}</p>
+      <div className="mq-grid">
+        <span className="mq-h" /><span className="mq-h">{tr("Adhan")}</span><span className="mq-h">{tr("Iqāma")}</span>
+        {MROWS.map(({ id, en }) => {
+          const row = m.p[id] ?? {};
+          const fixed = typeof row.iqama === "string";
+          const ph = id === "jumuah" ? "" : calc ? fmtTime(calc[id as import("@/lib/constants").PrayerId], loc.tz) : "";
+          return (
+            <div className="mq-row" key={id}>
+              <span className="mq-n">{tr(en)}{id === "jumuah" && <small>{tr("Fridays")}</small>}</span>
+              <label className={`mq-time ${row.adhan ? "set" : ""}`}>
+                <input type="time" value={row.adhan ?? ""} onChange={(e) => setRow(id, { adhan: e.target.value })} aria-label={`${tr(en)} ${tr("Adhan")}`} />
+                {!row.adhan && <span className="mq-ph num">{ph || "–"}</span>}
+              </label>
+              <div className="mq-iq">
+                <select value={fixed ? "fixed" : String(row.iqama ?? 0)} aria-label={`${tr(en)} ${tr("Iqāma")}`}
+                  onChange={(e) => setRow(id, { iqama: e.target.value === "fixed" ? (fixed ? row.iqama : "") || "13:30" : Number(e.target.value) })}>
+                  {IQ_OPTS.map((n) => <option key={n} value={n}>{n ? `+${n} min` : "—"}</option>)}
+                  <option value="fixed">{tr("Fixed time")}</option>
+                </select>
+                {fixed && <input type="time" value={String(row.iqama)} onChange={(e) => setRow(id, { iqama: e.target.value })} aria-label={`${tr(en)} ${tr("Iqāma")}`} />}
+              </div>
             </div>
-            {Object.keys(m.p).length > 0 && <button className="linkbtn" onClick={() => { save({ p: {} }); haptic(8); }}>{tr("Clear the mosque's times")}</button>}
-          </motion.div>
-        )}
-      </AnimatePresence>
+          );
+        })}
+      </div>
     </div>
   );
 }

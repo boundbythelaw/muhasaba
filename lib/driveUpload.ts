@@ -40,7 +40,16 @@ export async function directVideoUpload(url: string, base: Base, blob: Blob, onP
   let session = res.session;
   let next = res.next;
   const total = base.total;
-  let size = 0, misses = 0, everSent = next > 0;
+  // One quick check that this phone may talk to Drive directly (the script just answered, so the network
+  // works). Only if that check fails do we fall back to the slow way; a later dropped piece never does,
+  // so an upload can no longer flip between two half-finished copies.
+  const probe = await send(session, null, `bytes */${total}`);
+  if (probe.status === 0 && navigator.onLine !== false) return { fallback: true };
+  if (probe.status === 308) next = rangeNext(probe.range);
+  else if (probe.status === 200 || probe.status === 201) {
+    try { const id = JSON.parse(probe.text).id as string; if (id) return { drive: id }; } catch { /* ignore */ }
+  }
+  let size = 0, misses = 0;
   while (next < total) {
     const end = Math.min(total, next + SIZES[size]);
     onProgress(next / total);
@@ -49,18 +58,16 @@ export async function directVideoUpload(url: string, base: Base, blob: Blob, onP
       try { const id = JSON.parse(r.text).id as string; if (id) { void open(); return { drive: id }; } } catch { /* fall through */ }
       return { error: "upload" };
     }
-    if (r.status === 308) { next = rangeNext(r.range); everSent = true; misses = 0; continue; }
+    if (r.status === 308) { next = rangeNext(r.range); misses = 0; continue; }
     if (r.status === 404 || r.status === 410) {
       // The upload link expired (about a week): open a new one and start again.
       res = await open();
       if (!res.ok || !res.session) return { error: res.error || "upload", at: next / total };
       session = res.session; next = res.next ?? 0; continue;
     }
-    // Cut off or refused: if nothing ever got through, this phone can't upload directly; use the old way.
-    if (r.status === 0 && !everSent && misses >= 1 && navigator.onLine !== false) return { fallback: true };
     if (navigator.onLine === false) return { error: "offline", at: next / total };
     misses++;
-    if (misses > 6) return { error: "unreachable", at: next / total };
+    if (misses > 8) return { error: "unreachable", at: next / total };
     size = Math.min(SIZES.length - 1, size + 1);
     await wait(Math.min(30000, 2000 * misses));
     const q = await send(session, null, `bytes */${total}`); // how far did Drive get?

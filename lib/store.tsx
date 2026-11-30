@@ -8,6 +8,7 @@ import { countWords, GRACE_MS, isSealed, overwrites, UNLOCK_MINUTES, UNLOCK_WORD
 import { isMax, normalizeDay, scoreDay, ZERO } from "./scoring";
 import { buildRow, EMPTY_SHEET, postToSheet, type SheetState, type SyncStatus } from "./sheetSync";
 import { directVideoUpload } from "./driveUpload";
+import { lightenVideo, LIGHT_FROM_BYTES } from "./compress";
 import type { DayLog, DocInfo, Prefs, Scores, StoredData, Timers } from "./types";
 import { fromBase64, getPhoto, posterId, putPhoto, toBase64 } from "./photos";
 import type { PhotoRef } from "./types";
@@ -59,7 +60,7 @@ interface StoreValue {
   polishDay: (date: string) => Promise<{ ok: boolean; error?: string }>;
   lookupDocs: (dates: string[]) => void;
   /** Photo ids currently uploading to Drive, and ones that failed (id → error). */
-  photoUp: { busy: string | null; failed: Record<string, string>; progress: Record<string, number> };
+  photoUp: { busy: string | null; failed: Record<string, string>; progress: Record<string, number>; rate?: { id: string; bps: number; left: number; total: number }; stage?: { id: string; f: number } };
   /** Fetch a photo back from Drive when it isn't on this phone (new phone, restored backup). */
   fetchPhoto: (id: string, drive: string, date: string) => Promise<boolean>;
   retryPhoto: (id: string) => void;
@@ -151,17 +152,43 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Persist after every change (debounced so slider drags don't hammer storage).
+  // Each copy of the app (home-screen app, browser tab…) signs what it saves, and picks up what another
+  // copy saved, so an older copy left open in the background can't overwrite newer settings.
+  const me = useRef(Math.random().toString(36).slice(2));
+  const savedAt = useRef(0);
+  const skipSave = useRef(false);
   useEffect(() => {
     if (!hydrated) return;
+    if (skipSave.current) { skipSave.current = false; return; }
     const t = setTimeout(() => {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({ days, prefs, timers, sheet, docs }));
+        savedAt.current = Date.now();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ days, prefs, timers, sheet, docs, _by: me.current, _at: savedAt.current }));
       } catch {
         /* storage full or blocked */
       }
     }, 250);
     return () => clearTimeout(t);
   }, [days, prefs, timers, sheet, docs, hydrated]);
+  useEffect(() => {
+    if (!hydrated) return;
+    const pickUp = () => {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (!raw || raw._by === me.current || !(raw._at > savedAt.current)) return;
+        const d = load();
+        skipSave.current = true;
+        savedAt.current = raw._at;
+        daysRef.current = d.days;
+        setDays(d.days); setPrefsState(d.prefs); setTimersState(d.timers); setSheet(d.sheet ?? { ...EMPTY_SHEET }); setDocs(d.docs ?? {});
+      } catch { /* ignore */ }
+    };
+    const onVis = () => { if (document.visibilityState === "visible") pickUp(); };
+    const onStorage = (e: StorageEvent) => { if (e.key === STORAGE_KEY) pickUp(); };
+    addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVis);
+    return () => { removeEventListener("storage", onStorage); document.removeEventListener("visibilitychange", onVis); };
+  }, [hydrated]);
 
   // Roll over to the new day if the app stays open past midnight.
   useEffect(() => {
@@ -385,9 +412,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [mergeDocs]);
 
   /* ---------- Journal photos → Google Drive ---------- */
-  const [photoUp, setPhotoUp] = useState<{ busy: string | null; failed: Record<string, string>; progress: Record<string, number> }>({ busy: null, failed: {}, progress: {} });
+  const [photoUp, setPhotoUp] = useState<StoreValue["photoUp"]>({ busy: null, failed: {}, progress: {} });
   const photoBusy = useRef(false);
   const photoFailedAt = useRef<Record<string, number>>({});
+  const lightTried = useRef<Record<string, boolean>>({});
   /** Change a day without the lock or the confirm popup (used to record a finished upload). */
   const patchDay = useCallback((date: string, fn: (d: DayLog) => void) => {
     if (!daysRef.current[date]) return;
@@ -461,15 +489,33 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (res.ok && res.drive) { setRef((p) => { p.drive = res.drive; }); done(); } else fail(res);
         return;
       }
-      // 2. the video itself, in 3 MB pieces. The script remembers how far it got, so a dropped connection resumes.
-      const total = rec.blob.size;
-      const mime = rec.blob.type || "video/mp4";
-      // Keep the screen awake while a video uploads: a sleeping phone pauses the upload.
+      // Keep the screen awake while a video is made lighter and uploads: a sleeping phone pauses both.
       const nav = navigator as Navigator & { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } };
       wake = await nav.wakeLock?.request("screen").catch(() => null) ?? null;
-      const base = { id, date, mime, total };
+      // 2. A big video is first made lighter on the phone (Full HD, ~6 Mbps): often 3× smaller, so 3× faster.
+      let blob = rec.blob;
+      if (!rec.light && blob.size > LIGHT_FROM_BYTES && !lightTried.current[id]) {
+        lightTried.current[id] = true;
+        setPhotoUp((u) => ({ ...u, stage: { id, f: 0 } }));
+        const small = await lightenVideo(blob, (f) => setPhotoUp((u) => ({ ...u, stage: { id, f } })));
+        setPhotoUp((u) => ({ ...u, stage: undefined }));
+        if (small) { await putPhoto({ ...rec, blob: small, light: true }); blob = small; rec.light = true; }
+      }
+      // The lighter copy uploads under its own name, so it never mixes with an upload of the original.
+      const upId = rec.light ? id + "l" : id;
+      // 3. the video itself, straight to Drive (or, on old scripts, in pieces through the script).
+      const total = blob.size;
+      const mime = blob.type || "video/mp4";
+      const base = { id: upId, date, mime, total };
       // Fast way first: straight from the phone to Google Drive.
-      const dir = await directVideoUpload(sh.url, base, rec.blob, (f) => setPhotoUp((u) => ({ ...u, progress: { ...u.progress, [id]: f } })));
+      // Speed and time left, smoothed, so a long upload shows it is moving.
+      let last = { t: Date.now(), b: 0 }, bps = 0;
+      const dir = await directVideoUpload(sh.url, base, blob, (f) => {
+        const now = Date.now(), b = f * total;
+        if (last.b === 0 || b < last.b) last = { t: now, b };
+        else if (now - last.t > 1500) { const r = (b - last.b) / ((now - last.t) / 1000); bps = bps ? bps * 0.7 + r * 0.3 : r; last = { t: now, b }; }
+        setPhotoUp((u) => ({ ...u, progress: { ...u.progress, [id]: f }, rate: bps ? { id, bps, left: (total - b) / bps, total } : u.rate }));
+      });
       if (dir.drive) { const d = dir.drive; setRef((p) => { p.drive = d; }); done(); return; }
       if (!dir.fallback) {
         fail(dir.error === "offline" ? { ok: false, error: "offline" }
@@ -500,7 +546,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (typeof res.next !== "number") { fail({ ok: true }); return; }
         next = res.next;
         setPhotoUp((u) => ({ ...u, progress: { ...u.progress, [id]: next / total } }));
-        const piece = rec.blob.slice(next, Math.min(total, next + chunk));
+        const piece = blob.slice(next, Math.min(total, next + chunk));
         res = await postToSheet(sh.url, { video: { ...base, offset: next, data: await toBase64(piece) } }, true);
         if (res.ok) misses = 0;
       }

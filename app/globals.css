@@ -1022,3 +1022,11 @@ html { scroll-padding-top: 76px; }
 .mq-time input, .mq-iq input { text-align: center; }
 .mq-ph { left: 0; right: 0; text-align: center; }
 .mq-iq { flex-direction: column; }
+.uppill { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 40; width: min(420px, calc(100% - 32px)); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 9px 14px 10px; border-radius: 16px; background: var(--night, #1B1F4B); color: #fff; box-shadow: 0 12px 30px -12px rgb(0 0 0 / .5); font-size: 13px; overflow: hidden; }
+.uppill b { font-size: 14px; }
+.uppill small { margin-left: auto; opacity: .7; font-size: 11.5px; }
+.up-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgb(255 255 255 / .15); }
+.up-bar i { display: block; height: 100%; background: linear-gradient(90deg, #F2B84B, #E58A3A); transition: width .4s; }
+.mq-title { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; }
+.mq-title b { font-size: 15px; }
+.mq-help { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.45; }

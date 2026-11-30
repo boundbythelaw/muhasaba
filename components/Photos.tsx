@@ -374,3 +374,33 @@ export function Lightbox({ photos, index, caption, onClose, onRemove }: {
     document.body,
   );
 }
+
+/** While a video uploads: how far, how fast, how long is left. Uploads only run while the app is open. */
+export function UploadPill() {
+  const { photoUp } = useStore();
+  const id = photoUp.busy;
+  const r = photoUp.rate;
+  const pct = id ? photoUp.progress[id] : undefined;
+  const st = photoUp.stage;
+  if (id && st && st.id === id) {
+    return (
+      <motion.div className="uppill" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} role="status">
+        <span className="up-bar"><i style={{ width: `${Math.round(st.f * 100)}%` }} /></span>
+        <b className="num">🎞 {Math.round(st.f * 100)}%</b>
+        <span>{tr("Making the video lighter before it uploads")}</span>
+        <small>{tr("Keep Muhasaba open")}</small>
+      </motion.div>
+    );
+  }
+  if (!id || pct == null || !r || r.id !== id) return null;
+  const mbps = r.bps / (1024 * 1024);
+  const mins = Math.max(1, Math.round(r.left / 60));
+  return (
+    <motion.div className="uppill" initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} role="status">
+      <span className="up-bar"><i style={{ width: `${Math.round(pct * 100)}%` }} /></span>
+      <b className="num">⬆ {Math.round(pct * 100)}%</b>
+      <span className="num">{mbps >= 1 ? `${mbps.toFixed(1)} MB/s` : `${Math.round(r.bps / 1024)} KB/s`} · {r.left < 60 ? tr("under a minute") : mins >= 60 ? tr("~{h} h {m} min left", { h: Math.floor(mins / 60), m: mins % 60 }) : tr("~{n} min left", { n: mins })}</span>
+      <small>{tr("Keep Muhasaba open")}</small>
+    </motion.div>
+  );
+}

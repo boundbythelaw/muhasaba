@@ -610,4 +610,12 @@ export const FR: Record<string, string> = {
   "None has the right to be worshipped but Allah": "Nul n'est digne d'adoration sauf Allah",
   "Glory and praise to Allah": "Gloire et louange à Allah",
   "best time": "meilleur moment",
+  "City & calculation · {city}": "Ville et calcul · {city}",
+  "Reset": "Réinitialiser",
+  "Grey times are calculated. Tap one to set your mosque's time. Iqāma is when the prayer starts: the countdown goes to it.": "Les heures en gris sont calculées. Touchez-en une pour mettre l'heure de votre mosquée. L'iqāma est le début de la prière : le compte à rebours va jusqu'à elle.",
+  "under a minute": "moins d'une minute",
+  "~{n} min left": "encore ~{n} min",
+  "~{h} h {m} min left": "encore ~{h} h {m} min",
+  "Keep Muhasaba open": "Gardez Muhasaba ouvert",
+  "Making the video lighter before it uploads": "La vidéo est allégée avant l'envoi",
 };

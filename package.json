@@ -16,7 +16,8 @@
     "framer-motion": "^14.9.1",
     "next": "^15.5.29",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "mediabunny": "1.65.0"
   },
   "devDependencies": {
     "@types/canvas-confetti": "^1.9.0",

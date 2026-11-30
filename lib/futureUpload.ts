@@ -1,4 +1,5 @@
-import { getPhoto, posterId, toBase64 } from "./photos";
+import { getPhoto, posterId, putPhoto, toBase64 } from "./photos";
+import { lightenVideo, LIGHT_FROM_BYTES } from "./compress";
 import { directVideoUpload } from "./driveUpload";
 import { postToSheet } from "./sheetSync";
 import type { PhotoRef } from "./types";
@@ -27,9 +28,15 @@ async function sendPhoto(url: string, id: string, date: string): Promise<string>
 async function sendVideo(url: string, id: string, date: string, onPart: (f: number) => void): Promise<string> {
   const rec = await getPhoto(id);
   if (!rec) throw new Error("missing");
-  const total = rec.blob.size, mime = rec.blob.type || "video/mp4";
-  const base = { id, date, mime, total, future: true };
-  const dir = await directVideoUpload(url, base, rec.blob, onPart);
+  let blob = rec.blob;
+  if (!rec.light && blob.size > LIGHT_FROM_BYTES) {
+    const small = await lightenVideo(blob, () => onPart(0));
+    if (small) { await putPhoto({ ...rec, blob: small, light: true }); blob = small; rec.light = true; }
+  }
+  const upId = rec.light ? id + "l" : id;
+  const total = blob.size, mime = blob.type || "video/mp4";
+  const base = { id: upId, date, mime, total, future: true };
+  const dir = await directVideoUpload(url, base, blob, onPart);
   if (dir.drive) return dir.drive;
   if (!dir.fallback) throw fail(`video at ${Math.round((dir.at ?? 0) * 100)}%`, { error: dir.error });
   let res = await postToSheet(url, { video: base }, true);
@@ -46,7 +53,7 @@ async function sendVideo(url: string, id: string, date: string, onPart: (f: numb
     if (res.drive) return res.drive;
     if (typeof res.next !== "number") throw fail("video (script reply had no progress)", { error: "script" });
     onPart(res.next / total);
-    const piece = rec.blob.slice(res.next, Math.min(total, res.next + chunk));
+    const piece = blob.slice(res.next, Math.min(total, res.next + chunk));
     res = await postToSheet(url, { video: { ...base, offset: res.next, data: await toBase64(piece) } }, true);
     if (res.ok) misses = 0;
   }

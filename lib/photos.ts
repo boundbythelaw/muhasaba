@@ -13,7 +13,7 @@ export const MAX_PHOTOS = 4;
 const MAX_EDGE = 1600;
 const QUALITY = 0.8;
 
-export interface PhotoRec { id: string; date: string; blob: Blob; w: number; h: number; added: number }
+export interface PhotoRec { id: string; date: string; blob: Blob; w: number; h: number; added: number; /** Video already made lighter on the phone. */ light?: boolean }
 
 let dbp: Promise<IDBDatabase> | null = null;
 function db(): Promise<IDBDatabase> {

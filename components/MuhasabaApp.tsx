@@ -16,6 +16,7 @@ import WalkCard from "./WalkCard";
 import BonusCard from "./BonusCard";
 import WorkCard from "./WorkCard";
 import CheckinCard, { CheckinNudge } from "./CheckinCard";
+import { UploadPill } from "./Photos";
 import SelfControlCard from "./SelfControl";
 import WhatsNew from "./WhatsNew";
 import DhikrCard from "./DhikrCard";
@@ -112,6 +113,7 @@ function Shell() {
       <UnlockSheet />
       <Welcome />
       <CheckinNudge />
+      <UploadPill />
       <WhatsNew />
       <FxLayer />
     </div>
