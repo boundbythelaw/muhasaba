@@ -1,7 +1,9 @@
 "use client";
 import { motion } from "framer-motion";
 import { useMemo, useState } from "react";
-import { computeInsights, BAD, type Bucket } from "@/lib/insights";
+import { computeInsights, BAD, hifzForecast, keyFactors, type Bucket } from "@/lib/insights";
+import { pagesBefore } from "@/lib/scoring";
+import { addDays, parseKey, todayKey } from "@/lib/dates";
 import { loc, tr } from "@/lib/i18n";
 import { shortDate } from "@/lib/dates";
 import { fmt } from "@/lib/scoring";
@@ -37,20 +39,45 @@ function Need({ n, of }: { n: number; of: number }) {
 
 /** What your days say about you. The full version lives in the Insights tab of your Google Sheet. */
 export default function InsightsCard() {
-  const { days, goTo, setView } = useStore();
+  const { days, goTo, setView, prefs, setPrefs } = useStore();
   const I = useMemo(() => computeInsights(days), [days]);
-  const [tab, setTab] = useState<"days" | "salah" | "causes" | "hifz">("days");
+  const K = useMemo(() => keyFactors(days), [days]);
+  const today = todayKey();
+  const F = useMemo(() => hifzForecast(days, pagesBefore(days, prefs, addDays(today, 1)), today, prefs.hifzTarget), [days, prefs, today]);
+  const [tab, setTab] = useState<"keys" | "days" | "salah" | "causes" | "hifz">("keys");
   const open = (k: string) => { goTo(k); setView("today"); window.scrollTo({ top: 0, behavior: "smooth" }); };
   return (
     <section className="card insights">
       <div className="ch"><h2>{tr("Insights")}<span className="ar">بصيرة</span></h2><span className="lab num">{I.n} {tr("days")}</span></div>
       <div className="itabs" role="tablist">
-        {(["days", "salah", "causes", "hifz"] as const).map((x) => (
+        {(["keys", "days", "salah", "causes", "hifz"] as const).map((x) => (
           <motion.button key={x} role="tab" aria-selected={tab === x} className={tab === x ? "on" : ""} {...tap} onClick={() => setTab(x)}>
-            {tr({ days: "Days", salah: "Salah", causes: "Causes", hifz: "Ḥifẓ" }[x])}
+            {tr({ keys: "Keys", days: "Days", salah: "Salah", causes: "Causes", hifz: "Ḥifẓ" }[x])}
           </motion.button>
         ))}
       </div>
+
+      {tab === "keys" && (K.length === 0 ? <Need n={I.n} of={14} /> : (
+        <>
+          <div className="lab">{tr("What makes your green days")}</div>
+          <p className="note">{tr("Your average score on days with each habit vs without it. Biggest difference first.")}</p>
+          <div className="keys">
+            {K.slice(0, 8).map((k, i) => (
+              <motion.div key={k.id} className={`keyf ${k.diff >= 0 ? "up" : "down"}`} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}>
+                <div className="kf-top"><b>{tr(k.label)}</b><em className="num">{k.diff >= 0 ? "+" : "−"}{Math.abs(Math.round(k.diff))}</em></div>
+                <div className="kf-bars">
+                  <span className="num">{tr("with")} <b>{Math.round(k.yes)}</b></span>
+                  <span className="kf-track"><motion.i className="y" initial={{ width: 0 }} animate={{ width: `${k.yes}%` }} /></span>
+                  <span className="num">{tr("without")} <b>{Math.round(k.no)}</b></span>
+                  <span className="kf-track"><motion.i className="n" initial={{ width: 0 }} animate={{ width: `${k.no}%` }} /></span>
+                </div>
+                <small className="num">{tr("Green days: {a} with, {b} without · {n}+{m} days", { a: pct(k.greenYes), b: pct(k.greenNo), n: k.nYes, m: k.nNo })}</small>
+              </motion.div>
+            ))}
+          </div>
+          <p className="empty">{tr("These are patterns in your own days, not proof of cause. The more you log, the sharper they get.")}</p>
+        </>
+      ))}
 
       {tab === "days" && (I.n < 7 ? <Need n={I.n} of={21} /> : (
         <>
@@ -95,6 +122,20 @@ export default function InsightsCard() {
         </>
       ))}
 
+      {tab === "hifz" && F && (
+        <div className="forecast">
+          <div className="lab">{tr("Forecast at your pace")}</div>
+          <div className="fc-grid">
+            <div><b className="num">{F.perWeek.toFixed(1)}</b><span>{tr("pages a week (last {n} days)", { n: F.span })}</span></div>
+            <div><b className="num">{F.juzEta ? shortDate(F.juzEta) : "–"}</b><span>{tr("juz {j} done ({n} pages left)", { j: F.juz, n: F.juzLeft })}</span></div>
+            <div className="wide"><b className="num">{F.quranEta ? parseKey(F.quranEta).toLocaleDateString(loc(), { month: "long", year: "numeric" }) : "–"}</b><span>{tr("the whole Qur'an, in shāʾ Allāh ({n} pages left)", { n: F.left })}</span></div>
+          </div>
+          <div className="fc-target">
+            <label>{tr("My target date")}<input type="date" className="inp" value={prefs.hifzTarget ?? ""} min={addDays(today, 7)} onChange={(e) => setPrefs({ hifzTarget: e.target.value || undefined })} /></label>
+            {F.need != null && <p className="note"><b className="num">{F.need.toFixed(2)}</b> {tr("pages a day to finish by then ({w} a week). You do {p} now.", { w: (F.need * 7).toFixed(1), p: F.pace.toFixed(2) })}</p>}
+          </div>
+        </div>
+      )}
       {tab === "hifz" && (
         I.perPage == null ? <p className="empty">{tr("Log the minutes on the Qur'an card and your pace shows up here.")}</p> : (
           <>

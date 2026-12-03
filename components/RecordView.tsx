@@ -1,4 +1,5 @@
 "use client";
+import CalendarCard from "./CalendarCard";
 import { loc, tr } from "@/lib/i18n";
 import { motion } from "framer-motion";
 import { useRef, useState } from "react";
@@ -161,6 +162,7 @@ export default function RecordView() {
       <ProfileCard />
 
       <SheetCard />
+      <CalendarCard />
 
       <section className="card">
         <div className="ch"><h2>{tr("Ḥifẓ settings")}</h2></div>

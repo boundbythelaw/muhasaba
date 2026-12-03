@@ -17,6 +17,7 @@ import BonusCard from "./BonusCard";
 import WorkCard from "./WorkCard";
 import CheckinCard, { CheckinNudge } from "./CheckinCard";
 import { UploadPill } from "./Photos";
+import { useCalendarSync } from "./CalendarCard";
 import SelfControlCard from "./SelfControl";
 import WhatsNew from "./WhatsNew";
 import DhikrCard from "./DhikrCard";
@@ -35,6 +36,7 @@ function ShukrCard() {
 
 function Shell() {
   const { hydrated, view, cur, dir, shiftDay, setView } = useStore();
+  useCalendarSync();
 
   // Arrow keys move between days on a keyboard.
   useEffect(() => {

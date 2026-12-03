@@ -127,6 +127,10 @@ export interface Prefs {
   tathbitNext?: number;
   /** Last "What's new" version seen. */
   seenUpdate?: number;
+  /** Your day in Google Calendar (prayers, adhkār, ḥifẓ…), written by your sheet. */
+  cal?: import("./calendarPlan").CalPrefs;
+  /** Date you aim to finish memorising the Qur'an by (for the forecast). */
+  hifzTarget?: string;
   /** Your mosque's own times, per place (key = prayerLoc.id). */
   mosque?: Record<string, MosqueTimes>;
 }

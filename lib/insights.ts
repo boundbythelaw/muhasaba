@@ -102,3 +102,65 @@ export function computeInsights(days: Record<string, DayLog>) {
   return { n: rows.length, avg: avg(rows.map((r) => r.s.total)), weekday, bestWd: ranked[0] ?? null, worstWd: ranked.length > 1 ? ranked[ranked.length - 1] : null,
     best, worst, rebound, prayers, hardest, reasons, perPage, byDiff, pageFeel, byMusic, checkins: ck.length, sleep, bedtime, phone, slip };
 }
+
+/* ---------- What makes your green days ---------- */
+
+export interface KeyFactor { id: string; label: string; yes: number; no: number; nYes: number; nNo: number; diff: number; greenYes: number; greenNo: number }
+
+/**
+ * For each habit, the average score on days with it vs without it (and how often those days are green).
+ * Only habits with at least 3 days on each side are shown; biggest difference first.
+ */
+export function keyFactors(days: Record<string, DayLog>): KeyFactor[] {
+  const keys = Object.keys(days).filter((k) => isUsed(days[k])).sort();
+  const rows = keys.map((k) => ({ k, d: days[k], s: scoreDay(days[k]).total }));
+  const score = new Map(rows.map((r) => [r.k, r.s]));
+  const bed = (t: string | null) => { if (!t) return null; const [h, m] = t.split(":").map(Number); return ((h + 12) % 24) * 60 + m; };
+  type R = (typeof rows)[number];
+  const tests: { id: string; label: string; has: (r: R) => boolean | null }[] = [
+    { id: "bed23", label: "In bed before 23:00", has: (r) => { const b = bed(r.d.checkin.slept); return b == null ? null : b < 11 * 60; } },
+    { id: "sleep7", label: "Slept 7 hours or more", has: (r) => { const h = sleepHours(r.d.checkin); return h == null ? null : h >= 7; } },
+    { id: "nophone", label: "No scrolling", has: (r) => (r.d.checkin.phone == null ? null : r.d.checkin.phone === 0) },
+    { id: "phonelot", label: "Scrolled a lot", has: (r) => (r.d.checkin.phone == null ? null : r.d.checkin.phone === 2) },
+    { id: "subh", label: "Subh before the takbīr", has: (r) => (r.d.prayers.subh == null ? null : r.d.prayers.subh === 2) },
+    { id: "workout", label: "Worked out", has: (r) => ((r.d.v ?? 1) < 2 ? null : !!r.d.workout?.done) },
+    { id: "steps", label: "8,000+ steps", has: (r) => (r.d.steps == null ? null : r.d.steps >= 8000) },
+    { id: "energy", label: "Energy 4–5 / 5", has: (r) => (r.d.checkin.energy == null ? null : r.d.checkin.energy >= 4) },
+    { id: "music", label: "No music the day before", has: (r) => (r.d.quran.music == null ? null : r.d.quran.music === 0) },
+    { id: "adhkar", label: "Morning adhkār", has: (r) => !!r.d.bonus?.adhkarAm },
+    { id: "prevgreen", label: "The day before was 80+", has: (r) => { const p = score.get(addDays(r.k, -1)); return p == null ? null : p >= 80; } },
+  ];
+  const out: KeyFactor[] = [];
+  for (const t of tests) {
+    const yes: number[] = [], no: number[] = [];
+    for (const r of rows) { const h = t.has(r); if (h === true) yes.push(r.s); else if (h === false) no.push(r.s); }
+    if (yes.length < 3 || no.length < 3) continue;
+    const ay = avg(yes)!, an = avg(no)!;
+    out.push({ id: t.id, label: t.label, yes: ay, no: an, nYes: yes.length, nNo: no.length, diff: ay - an,
+      greenYes: yes.filter((s) => s >= 90).length / yes.length, greenNo: no.filter((s) => s >= 90).length / no.length });
+  }
+  return out.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+}
+
+/* ---------- Ḥifẓ forecast ---------- */
+
+/** Your pace over the last 30 days (or since you started), and when you'd finish at that pace. */
+export function hifzForecast(days: Record<string, DayLog>, page: number, today: string, target?: string) {
+  const TOTAL = 604;
+  const logged = Object.keys(days).filter((k) => days[k].quran.mem > 0).sort();
+  if (!logged.length) return null;
+  const from = logged[0] > addDays(today, -29) ? logged[0] : addDays(today, -29);
+  const span = Math.max(1, Math.round((parseKey(today).getTime() - parseKey(from).getTime()) / 864e5) + 1);
+  const pages = Object.keys(days).filter((k) => k >= from && k <= today).reduce((a, k) => a + (days[k].quran.mem || 0), 0);
+  const pace = pages / span; // pages per calendar day
+  const left = Math.max(0, TOTAL - page);
+  const juz = Math.min(30, Math.max(1, Math.floor((Math.max(page, 1) + 1 - 2) / 20) + 1));
+  const juzEnd = juz === 30 ? TOTAL : 21 + (juz - 1) * 20;
+  const eta = (n: number) => (pace > 0 ? addDays(today, Math.ceil(n / pace)) : null);
+  let need: number | null = null;
+  if (target && target > today) {
+    const d = Math.round((parseKey(target).getTime() - parseKey(today).getTime()) / 864e5);
+    need = d > 0 ? left / d : null;
+  }
+  return { pace, span, pages, left, page, juz, juzLeft: Math.max(0, juzEnd - page), juzEta: eta(Math.max(0, juzEnd - page)), quranEta: eta(left), need, perWeek: pace * 7 };
+}

@@ -189,6 +189,9 @@ function doPost(e) {
     if (body.ping) {
       return json({ ok: true, app: "muhasaba", sheet: SpreadsheetApp.getActive().getName(), days: lastDataRow(sheet) - 1, ai: aiProvider() || "none", schema: SCHEMA });
     }
+    if (body.calendar) {
+      return json(Object.assign({ ok: true }, calendarPlan(body.calendar)));
+    }
     if (body.future || body.futureCancel || body.futureList) {
       return json(Object.assign({ ok: true }, futureApi(body)));
     }
@@ -863,7 +866,7 @@ function dayTab(date, verdict, title) {
       catch (e) { delete reg.tabs[date]; tabId = null; } // the tab was deleted by hand: make it again
     }
     if (!tabId) {
-      const index = 1 + Object.keys(reg.tabs).filter((d) => d < date).length;
+      const index = (reg.review ? 2 : 1) + Object.keys(reg.tabs).filter((d) => d < date).length;
       let r;
       try { r = docsBatch(reg.doc, [{ addDocumentTab: { tabProperties: { title: name, index: index } } }]); }
       catch (e) { r = docsBatch(reg.doc, [{ addDocumentTab: { tabProperties: { title: name } } }]); }
@@ -1321,6 +1324,9 @@ function onOpen() {
     .addItem("Open journal folder", "showFolder")
     .addItem("Organise journal: one Doc per month, a tab per day", "organiseJournalMenu")
     .addSeparator()
+    .addItem("Monthly review: this month so far", "monthlyReviewMenu")
+    .addItem("Monthly review: last month", "lastMonthReviewMenu")
+    .addSeparator()
     .addItem("Future me: letters waiting", "futureStatusMenu")
     .addItem("Future me: send me a sample letter now", "testFutureLetter")
     .addSeparator()
@@ -1749,6 +1755,15 @@ function buildInsights() {
     ["Sleep", sl.length ? r1(avgOf(sl.map((d) => d.sleepH))) + " h" : "–", sl.length ? "average a night" : "from the check-in", "gold"],
     ["Pages memorised", days.reduce((n, d) => n + (d.pages || 0), 0), "in this period", "green"],
   ]);
+  const kf = keyFactors(days);
+  if (kf.length) {
+    section("🔑", "What makes your green days", "green");
+    block("Your average score with each habit vs without it", "Patterns in your own days, not proof of cause. ▲ = better days come with it. Needs 3+ days on each side.",
+      ["Habit", "With", "Without", "Difference", "Green days with", "Green days without", "Days"],
+      kf.map((k) => [k.label, r0(k.yes), r0(k.no), (k.diff >= 0 ? "+" : "−") + Math.abs(r0(k.diff)), Math.round(k.gYes * 100) + "%", Math.round(k.gNo * 100) + "%", `${k.nYes} + ${k.nNo}`]),
+      Object.fromEntries(kf.map((k, i) => [i, k.diff >= 3 ? "good" : k.diff <= -3 ? "bad" : null]).filter((x) => x[1])),
+      { chart: { type: "bar", cols: [1, 2], title: "With vs without", max: 100, colors: [C.green, "#C9C4DE"] } });
+  }
   section("📅", "Your days", "violet");
 
   /* ---- Weekdays ---- */
@@ -2052,6 +2067,13 @@ function tick() {
     try { buildInsights(); } catch (err) { console.error("Insights failed", err); }
   }
   try { deliverFuture(false); } catch (err) { console.error("Future letters failed", err); }
+  if (dayK.slice(8) === "01" && hour >= 9) {
+    const prevYm = shiftKey(dayK, -1).slice(0, 7);
+    if (!p.getProperty("MREVIEW_" + prevYm)) {
+      p.setProperty("MREVIEW_" + prevYm, "pending");
+      try { monthlyReview(prevYm); } catch (err) { console.error("Monthly review failed", err); }
+    }
+  }
   if (p.getProperty("ORGANISE_LEFT")) { try { organiseJournal(true); } catch (err) { console.error("Organise failed", err); } }
   if (dow === "7" && hour >= LETTER_HOUR && p.getProperty("LETTER_DAY") !== dayK) {
     p.setProperty("LETTER_DAY", dayK);
@@ -2550,4 +2572,244 @@ function testFutureLetter() {
   const doc = futureDoc(r, today);
   futureMail(r, doc.getUrl(), today, true);
   SpreadsheetApp.getActive().toast("Sample letter created in Drive → Muhasaba Journal → Future me, and emailed to you.", "Muhasaba");
+}
+
+/* ================================================================== keys to green days */
+
+/** For each habit: average score with it vs without it (min 3 days each side), biggest difference first. */
+function keyFactors(days) {
+  const byKey = {};
+  days.forEach((d) => (byKey[d.key] = d));
+  const tests = [
+    ["In bed before 23:00", (d) => (d.bed == null ? null : d.bed >= 18 * 60 && d.bed < 23 * 60)],
+    ["Slept 7 hours or more", (d) => (d.sleepH == null ? null : d.sleepH >= 7)],
+    ["No scrolling", (d) => (!d.phone ? null : d.phone === "None")],
+    ["Scrolled a lot", (d) => (!d.phone ? null : d.phone === "A lot")],
+    ["Subh before the takbīr", (d) => (!d.subh || d.subh === "Excused" ? null : d.subh === "Before takbīr")],
+    ["Worked out", (d) => (d.workout === "n/a" ? null : String(d.workout || "").indexOf("✓") === 0)],
+    ["8,000+ steps", (d) => (d.steps == null ? null : d.steps >= 8000)],
+    ["Energy 4–5 / 5", (d) => (d.energy == null ? null : d.energy >= 4)],
+    ["No music the day before", (d) => (!d.music || d.music === "n/a" ? null : d.music === "None")],
+    ["The day before was 80+", (d) => { const p = byKey[shiftKey(d.key, -1)]; return p ? p.score >= 80 : null; }],
+  ];
+  const out = [];
+  tests.forEach(([label, has]) => {
+    const yes = [], no = [];
+    days.forEach((d) => { const h = has(d); if (h === true) yes.push(d.score); else if (h === false) no.push(d.score); });
+    if (yes.length < 3 || no.length < 3) return;
+    const ay = avgOf(yes), an = avgOf(no);
+    out.push({ label: label, yes: ay, no: an, diff: ay - an, nYes: yes.length, nNo: no.length,
+      gYes: yes.filter((s) => s >= 90).length / yes.length, gNo: no.filter((s) => s >= 90).length / no.length });
+  });
+  return out.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+}
+
+/* ================================================================== Google Calendar plan */
+
+/** The "Muhasaba" calendar in your Google Calendar (made once). */
+function muhasabaCalendar() {
+  const p = PropertiesService.getScriptProperties();
+  let cal = null;
+  const id = p.getProperty("CAL_ID");
+  if (id) { try { cal = CalendarApp.getCalendarById(id); } catch (e) { cal = null; } }
+  if (!cal) {
+    cal = CalendarApp.createCalendar("Muhasaba", { color: CalendarApp.Color.PURPLE, timeZone: appCtx().tz });
+    p.setProperty("CAL_ID", cal.getId());
+  }
+  return cal;
+}
+
+/**
+ * The app sends today's and tomorrow's plan (prayers at your mosque's times, adhkār windows, your blocks);
+ * each day is rewritten in the Muhasaba calendar only when it changed.
+ */
+function calendarPlan(c) {
+  const days = (c && Array.isArray(c.days) ? c.days : []).slice(0, 3);
+  if (!days.length) return {};
+  const cal = muhasabaCalendar();
+  const p = PropertiesService.getScriptProperties();
+  const COLORS = { prayer: CalendarApp.EventColor.MAUVE, adhkar: CalendarApp.EventColor.YELLOW, hifz: CalendarApp.EventColor.GREEN, walk: CalendarApp.EventColor.CYAN, work: CalendarApp.EventColor.BLUE };
+  let written = 0;
+  days.forEach((d) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.date))) return;
+    const evs = (Array.isArray(d.events) ? d.events : []).slice(0, 24).filter((e) => Number(e.s) > 0 && Number(e.e) > Number(e.s));
+    const h = md5(JSON.stringify(evs));
+    if (p.getProperty("CAL_" + d.date) === h) return;
+    const [y, m, dd] = d.date.split("-").map(Number);
+    const from = new Date(Date.UTC(y, m - 1, dd) - 16 * 3600e3), to = new Date(Date.UTC(y, m - 1, dd) + 40 * 3600e3);
+    cal.getEvents(from, to).forEach((e) => { if (e.getTag("muhasaba") === d.date) e.deleteEvent(); });
+    evs.forEach((e) => {
+      const ev = cal.createEvent(String(e.t || "Muhasaba").slice(0, 80), new Date(Number(e.s)), new Date(Number(e.e)), { description: "Muhasaba plan" });
+      ev.setTag("muhasaba", d.date);
+      try { if (COLORS[e.k]) ev.setColor(COLORS[e.k]); } catch (err) { /* colours are optional */ }
+      ev.removeAllReminders();
+      if (typeof e.r === "number" && e.r >= 0) ev.addPopupReminder(e.r);
+      written++;
+    });
+    p.setProperty("CAL_" + d.date, h);
+  });
+  // Forget old days.
+  const keep = shiftKey(Utilities.formatDate(new Date(), appCtx().tz, "yyyy-MM-dd"), -3);
+  Object.keys(p.getProperties()).filter((k) => /^CAL_\d{4}-\d{2}-\d{2}$/.test(k) && k.slice(4) < keep).forEach((k) => p.deleteProperty(k));
+  return { calendar: written };
+}
+
+/* ================================================================== monthly review */
+
+/**
+ * On the 1st of each month (9:00): the month in review, as a tab in that month's journal Doc (or its own Doc),
+ * plus an email. Numbers vs the month before, your colours, prayers, ḥifẓ, best and hardest days, what made your
+ * green days, and from the AI: the month's best moments, 3 lessons and 3 intentions.
+ */
+function monthlyReview(ym) {
+  const ctx = appCtx();
+  const fr = ctx.fr;
+  const T = (en, f) => (fr ? f : en);
+  const all = readDays();
+  const days = all.filter((d) => d.key.slice(0, 7) === ym);
+  if (days.length < 3) return null;
+  const [Y, M] = ym.split("-").map(Number);
+  const prevYm = Utilities.formatDate(new Date(Date.UTC(Y, M - 2, 15)), "UTC", "yyyy-MM");
+  const prev = all.filter((d) => d.key.slice(0, 7) === prevYm);
+  const store = storeSheet();
+  const info = {};
+  days.forEach((d) => { const r = storeFind(store, d.key); if (r) { const o = storeRead(store, r); info[d.key] = { title: o.title || "", summary: o.summary || "" }; } });
+
+  const stats = (xs) => {
+    const pr = PR.map((p) => {
+      const v = xs.map((d) => d[p]).filter((x) => x && x !== "Excused");
+      return v.length ? v.filter((x) => x === "Before takbīr").length / v.length : null;
+    });
+    const mosque = xs.reduce((n, d) => n + PR.filter((p) => d[p] === "Before takbīr" || d[p] === "Mosque (late)").length, 0);
+    const prayed = xs.reduce((n, d) => n + PR.filter((p) => d[p] && d[p] !== "Excused").length, 0);
+    return {
+      n: xs.length, avg: avgOf(xs.map((d) => d.score)),
+      green: xs.filter((d) => d.score >= 90).length, yellow: xs.filter((d) => d.score >= 70 && d.score < 90).length,
+      red: xs.filter((d) => d.score >= 50 && d.score < 70).length, black: xs.filter((d) => d.score < 50).length,
+      takbir: pr, mosque: prayed ? mosque / prayed : null,
+      pages: xs.reduce((a, d) => a + (d.pages || 0), 0), hours: xs.reduce((a, d) => a + (d.hours || 0), 0),
+      steps: avgOf(xs.map((d) => d.steps).filter((v) => v != null)), workouts: xs.filter((d) => String(d.workout || "").indexOf("✓") === 0).length,
+      sleep: avgOf(xs.map((d) => d.sleepH).filter((v) => v != null)),
+    };
+  };
+  const S = stats(days), P = prev.length ? stats(prev) : null;
+  const sorted = days.slice().sort((a, b) => b.score - a.score);
+  const best = sorted.slice(0, 3), worst = sorted.slice(-3).reverse();
+  const keys = keyFactors(all.filter((d) => d.key <= days[days.length - 1].key)).slice(0, 4);
+
+  const facts = days.map((d) => ({ date: d.key, score: Math.round(d.score), title: (info[d.key] || {}).title, summary: (info[d.key] || {}).summary }));
+  const monthName = monthLabel(ym, fr);
+  const prompt = [
+    `You write the monthly review (muḥāsaba) for ${ctx.name || "a young Muslim"} who tracks his days in an app called Muhasaba (salah 40 pts, Qur'an memorisation 30, productive time 20, health 10; 90+ is a green day, 70+ yellow, 50+ red, under 50 black).`,
+    `Write in ${fr ? "French" : "English"}, warm and honest like a wise older brother. Use only these facts. No flattery, no preaching.`,
+    `Month: ${monthName}. Average ${r1(S.avg)} (previous month ${P ? r1(P.avg) : "unknown"}). Green ${S.green}, yellow ${S.yellow}, red ${S.red}, black ${S.black}. Pages memorised ${S.pages}. Prayers in the mosque ${S.mosque != null ? Math.round(S.mosque * 100) + "%" : "unknown"}.`,
+    `What came with his better days: ${keys.map((k) => `${k.label}: ${Math.round(k.yes)} vs ${Math.round(k.no)}`).join("; ") || "not enough data"}.`,
+    "Each day (JSON):", JSON.stringify(facts),
+    'Reply with JSON only: {"title":"max 7 words","opening":"3 sentences on the month","moments":[{"date":"YYYY-MM-DD","text":"one sentence"}] (3 best moments from the journal),"lessons":["3 short lessons"],"intentions":["3 concrete intentions for next month"],"dua":"a short duʿāʾ"}',
+  ].join("\n");
+  let A = null;
+  try { A = parseJson(callAI(prompt, 4000)); } catch (err) { console.error("Monthly review AI failed", err); }
+  if (!A) A = { title: `${monthName}: ${Math.round(S.avg)}/100`, opening: T("No AI key, so here are your numbers.", "Pas de clé IA : voici vos chiffres."), moments: [], lessons: [], intentions: [], dua: "" };
+
+  // Where it goes: a tab right after the contents page of the month's Doc.
+  let doc, body, url;
+  const reg = hasDocsApi() ? monthReg(ym) : null;
+  if (reg) {
+    try {
+      if (reg.review) { try { docsBatch(reg.doc, [{ deleteTab: { tabId: reg.review } }]); } catch (e) { /* already gone */ } }
+      const r = docsBatch(reg.doc, [{ addDocumentTab: { tabProperties: { title: "📊 " + T("Month review", "Bilan du mois"), index: 1 } } }]);
+      reg.review = r.replies[0].addDocumentTab.tabProperties.tabId;
+      saveMonthReg(ym, reg);
+      doc = DocumentApp.openById(reg.doc);
+      body = doc.getTab(reg.review).asDocumentTab().getBody();
+      url = docUrl(reg.doc, reg.review);
+    } catch (err) { console.error("Review tab failed, using its own Doc", err); doc = null; }
+  }
+  if (!doc) {
+    doc = DocumentApp.create(`Muhasaba · ${T("Review", "Bilan")} · ${monthName}`);
+    DriveApp.getFileById(doc.getId()).moveTo(journalFolder());
+    body = doc.getBody();
+    url = doc.getUrl();
+  }
+  const At = DocumentApp.Attribute;
+  const st = (o) => { const x = {}; Object.keys(o).forEach((k) => (x[At[k]] = o[k])); return x; };
+  const H = (t) => { const h = body.appendParagraph(t); h.setHeading(DocumentApp.ParagraphHeading.HEADING2); h.setAttributes(st({ FONT_FAMILY: "Poppins", FONT_SIZE: 14, BOLD: true, ITALIC: false, FOREGROUND_COLOR: C.violet })); h.setSpacingBefore(14); return h; };
+  const Pp = (t) => { const x = body.appendParagraph(t); x.setAttributes(st({ FONT_FAMILY: "Lora", FONT_SIZE: 11.5, BOLD: false, ITALIC: false, FOREGROUND_COLOR: "#2A2840" })); x.setLineSpacing(1.4); x.setSpacingAfter(8); return x; };
+  const LI = (t) => { const li = body.appendListItem(t); li.setGlyphType(DocumentApp.GlyphType.BULLET); li.setAttributes(st({ FONT_FAMILY: "Lora", FONT_SIZE: 11.5, BOLD: false, ITALIC: false, FOREGROUND_COLOR: "#2A2840" })); li.setSpacingAfter(4); return li; };
+  const first = body.getParagraphs()[0];
+  first.setText(A.title || monthName);
+  first.setHeading(DocumentApp.ParagraphHeading.TITLE);
+  first.setAttributes(st({ FONT_FAMILY: "Poppins", FONT_SIZE: 26, BOLD: true, ITALIC: false, FOREGROUND_COLOR: C.night }));
+  body.appendParagraph(`${monthName} · ${S.n} ${T("days", "jours")} · ${T("average", "moyenne")} ${Math.round(S.avg)}/100${P ? ` (${S.avg >= P.avg ? "▲" : "▼"} ${r1(Math.abs(S.avg - P.avg))} ${T("vs last month", "vs le mois dernier")})` : ""}`)
+    .setAttributes(st({ FONT_FAMILY: "Roboto", FONT_SIZE: 10, BOLD: false, ITALIC: false, FOREGROUND_COLOR: "#8A86A6" }));
+  const colours = body.appendParagraph(`🟢 ${S.green}   🟡 ${S.yellow}   🔴 ${S.red}   ⚫ ${S.black}`);
+  colours.setAttributes(st({ FONT_FAMILY: "Roboto", FONT_SIZE: 16, BOLD: true, ITALIC: false, FOREGROUND_COLOR: C.night })).setSpacingBefore(6).setSpacingAfter(10);
+  Pp(A.opening || "");
+
+  H(T("The numbers", "Les chiffres"));
+  const pc = (x) => (x == null ? "–" : Math.round(x * 100) + "%");
+  const num = (x, d) => (x == null ? "–" : String(r1(x)) + (d || ""));
+  const rows = [
+    [T("Average score", "Score moyen"), num(S.avg), P ? num(P.avg) : "–"],
+    [T("Prayers in the mosque", "Prières à la mosquée"), pc(S.mosque), P ? pc(P.mosque) : "–"],
+  ].concat(PR.map((p, i) => [`${PRNAME[p]} · ${T("before the takbīr", "avant le takbīr")}`, pc(S.takbir[i]), P ? pc(P.takbir[i]) : "–"])).concat([
+    [T("Pages memorised", "Pages mémorisées"), String(S.pages), P ? String(P.pages) : "–"],
+    [T("Productive hours", "Heures productives"), num(S.hours), P ? num(P.hours) : "–"],
+    [T("Average steps", "Pas en moyenne"), S.steps != null ? String(Math.round(S.steps)) : "–", P && P.steps != null ? String(Math.round(P.steps)) : "–"],
+    [T("Workouts", "Séances de sport"), String(S.workouts), P ? String(P.workouts) : "–"],
+    [T("Sleep a night", "Sommeil par nuit"), num(S.sleep, " h"), P ? num(P.sleep, " h") : "–"],
+  ]);
+  const t = body.appendTable([["", monthName, P ? monthLabel(prevYm, fr) : T("Last month", "Mois dernier")]].concat(rows));
+  t.setBorderColor("#E4E1F0");
+  t.setAttributes(st({ FONT_SIZE: 10, FONT_FAMILY: "Roboto", BOLD: false, ITALIC: false }));
+  const hr = t.getRow(0); for (let i = 0; i < hr.getNumCells(); i++) hr.getCell(i).setBackgroundColor(C.night).editAsText().setForegroundColor("#FFFFFF").setBold(true);
+  for (let i = 1; i < t.getNumRows(); i++) t.getRow(i).getCell(1).editAsText().setBold(true);
+
+  const dayLine = (d) => {
+    const v = VERDICT[bandOf(d.score)];
+    const i = info[d.key] || {};
+    const p = body.appendParagraph("");
+    p.setAttributes(st({ FONT_FAMILY: "Lora", FONT_SIZE: 11.5, BOLD: false, ITALIC: false, FOREGROUND_COLOR: "#2A2840" })).setSpacingAfter(4);
+    p.appendText(`${v ? v.dot : ""} `);
+    const lab = p.appendText(longKey(d.key, fr));
+    lab.setBold(true);
+    if (reg && reg.tabs && reg.tabs[d.key]) lab.setLinkUrl(docUrl(reg.doc, reg.tabs[d.key])).setForegroundColor(C.violet);
+    p.appendText(` · ${Math.round(d.score)}/100${i.title ? " · " + i.title : ""}`).setLinkUrl(null).setBold(false).setForegroundColor("#2A2840");
+  };
+  H(T("Best days", "Meilleurs jours")); best.forEach(dayLine);
+  H(T("Hardest days", "Jours les plus durs")); worst.forEach(dayLine);
+  if ((A.moments || []).length) { H(T("Moments worth keeping", "Des moments à garder")); A.moments.forEach((m) => LI(`${m.date ? longKey(m.date, fr) + " — " : ""}${m.text || ""}`)); }
+  if (keys.length) {
+    H(T("What makes your green days", "Ce qui fait vos jours verts"));
+    keys.forEach((k) => LI(`${k.label}: ${Math.round(k.yes)} ${T("with", "avec")} vs ${Math.round(k.no)} ${T("without", "sans")} (${k.diff >= 0 ? "+" : "−"}${Math.abs(Math.round(k.diff))})`));
+  }
+  if ((A.lessons || []).length) { H(T("3 lessons", "3 leçons")); A.lessons.forEach(LI); }
+  if ((A.intentions || []).length) { H(T("3 intentions for next month", "3 intentions pour le mois prochain")); A.intentions.forEach(LI); }
+  if (A.dua) {
+    body.appendParagraph("");
+    const du = body.appendParagraph(A.dua);
+    du.setAttributes(st({ ITALIC: true, BOLD: false, FOREGROUND_COLOR: C.violet, FONT_FAMILY: "Lora", FONT_SIZE: 12 }));
+    du.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+  }
+  doc.saveAndClose();
+
+  try {
+    MailApp.sendEmail({ to: Session.getEffectiveUser().getEmail(), name: "Muhasaba", subject: `Muhasaba · ${T("Your month", "Votre mois")} · ${monthName}`,
+      htmlBody: `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1B1F4B;line-height:1.5"><p style="font-size:22px;margin:0"><b>${A.title || monthName}</b></p><p style="font-size:20px">🟢 ${S.green} &nbsp; 🟡 ${S.yellow} &nbsp; 🔴 ${S.red} &nbsp; ⚫ ${S.black}</p><p>${A.opening || ""}</p>${(A.intentions || []).length ? `<p><b>${T("Next month", "Le mois prochain")}:</b></p><ul>${A.intentions.map((x) => `<li>${x}</li>`).join("")}</ul>` : ""}<p><a href="${url}" style="display:inline-block;background:#5A3FD6;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:bold">${T("Read the review", "Lire le bilan")}</a></p></div>` });
+  } catch (err) { console.error("Review email failed", err); }
+  PropertiesService.getScriptProperties().setProperty("MREVIEW_" + ym, url);
+  return url;
+}
+
+function monthlyReviewMenu() {
+  const ym = Utilities.formatDate(new Date(), appCtx().tz, "yyyy-MM");
+  const url = monthlyReview(ym);
+  SpreadsheetApp.getActive().toast(url ? "This month's review (so far) is in your journal Doc and your inbox." : "Not enough logged this month yet.", "Muhasaba");
+}
+
+function lastMonthReviewMenu() {
+  const now = new Date();
+  const ym = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth() - 1, 15), appCtx().tz, "yyyy-MM");
+  const url = monthlyReview(ym);
+  SpreadsheetApp.getActive().toast(url ? "Last month's review is in your journal Doc and your inbox." : "Not enough logged last month.", "Muhasaba");
 }
