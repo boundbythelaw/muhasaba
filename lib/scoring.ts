@@ -1,5 +1,6 @@
 import type { Difficulty } from "./types";
 import { MAX, MUSHAF_PAGES, PRAYERS, reasonOf, type Pillar } from "./constants";
+import { normalizeRamadan } from "./ramadan";
 import { GOALS_DEFAULT, goalPrefs, goalsOf, on, pagesFor } from "./goals";
 import { todayKey } from "./dates";
 import { latePoints, RULES } from "./rules";
@@ -79,6 +80,7 @@ export function normalizeDay(d?: Partial<DayLog> | null): DayLog {
       : [],
     bonus: normalizeBonus(d.bonus),
     unlocks: Array.isArray(d.unlocks) ? d.unlocks.map((u) => ({ ...u })) : [],
+    ...(d.ram ? { ram: normalizeRamadan(d.ram) } : {}),
     ...(d.g ? { g: { ...d.g, off: [...(d.g.off ?? [])] } } : {}),
   };
 }

@@ -35,7 +35,8 @@ function tabularHijri(d: Date): [number, number, number] {
   return [hy, hm, jd - toJd(hy, hm, 1) + 1];
 }
 
-export function hijri(k: string): string {
+/** [year, month, day] of the Hijri date (Umm al-Qura when the phone supports it). */
+export function hijriParts(k: string): [number, number, number] {
   const d = parseKey(k);
   try {
     const f = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "numeric", year: "numeric" });
@@ -43,11 +44,28 @@ export function hijri(k: string): string {
       const parts = f.formatToParts(d);
       const get = (t: string) => parseInt(parts.find((p) => p.type === t)?.value ?? "", 10);
       const y = get("year"), m = get("month"), day = get("day");
-      if (y > 1300 && y < 1700 && m >= 1 && m <= 12 && day >= 1 && day <= 30) return `${day} ${hijriMonth(m)} ${y} ${AH()}`;
+      if (y > 1300 && y < 1700 && m >= 1 && m <= 12 && day >= 1 && day <= 30) return [y, m, day];
     }
   } catch { /* fall through */ }
-  const [y, m, day] = tabularHijri(d);
+  return tabularHijri(d);
+}
+
+export function hijri(k: string): string {
+  const [y, m, day] = hijriParts(k);
   return `${day} ${hijriMonth(m)} ${y} ${AH()}`;
+}
+
+/** First Gregorian day of a Hijri month (searches around the guess). */
+export function hijriStart(hy: number, hm: number, near: string): string {
+  let k = near;
+  for (let i = 0; i < 400; i++) {
+    const [y, m, d] = hijriParts(k);
+    if (y === hy && m === hm && d === 1) return k;
+    // step towards the target
+    const diff = (hy - y) * 354 + (hm - m) * 29.5 + (1 - d);
+    k = addDays(k, Math.abs(diff) > 2 ? Math.round(diff) : diff > 0 ? 1 : -1);
+  }
+  return near;
 }
 
 export const longDate = (k: string) =>

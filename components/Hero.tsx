@@ -12,6 +12,7 @@ import { checkinDone, dayBand, fmt, grade, isMax, memPoints, pillarsOf, portion 
 import { dayGoals, goalPrefs, on, type DayGoals } from "@/lib/goals";
 import type { DayLog, Scores } from "@/lib/types";
 import { useStore } from "@/lib/store";
+import { RamadanChip } from "./Ramadan";
 import { AnimatedNumber, Bar, tap } from "./ui";
 
 const R = 54;
@@ -155,6 +156,7 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
           </div>
         </div>
         {isToday && <NextPrayerChip onOpen={() => onJump("p")} />}
+        {isToday && <RamadanChip />}
         <AnimatePresence mode="wait" initial={false}>
           <motion.button key={nu.text} className="nextup" onClick={() => onJump(nu.target)}
             initial={{ opacity: 0, y: 8, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -8 }}

@@ -1,5 +1,6 @@
 import type { DayLog } from "./types";
 import { REV_PTS_MAX, REV_PTS_PER_PAGE } from "./constants";
+import { ramadanList, ramadanPoints } from "./ramadan";
 
 const revCount = (d: DayLog) => (d.rev ?? []).reduce((n, r) => n + Math.max(0, r.to - r.from + 1), 0);
 export const revBonus = (d: DayLog) => Math.min(REV_PTS_MAX, revCount(d) * REV_PTS_PER_PAGE);
@@ -58,7 +59,7 @@ export const rakatDone = (b: BonusLog) => RAWATIB.reduce((n, r) => n + (b.rawati
 
 export function bonusPoints(d: DayLog) {
   const b = d.bonus;
-  return BONUS_ITEMS.reduce((n, it) => n + (b[it.id] ? it.pts : 0), 0) + (rakatDone(b) / 12) * RAWATIB_PTS + revBonus(d) + tathbitBonus(d);
+  return BONUS_ITEMS.reduce((n, it) => n + (b[it.id] ? it.pts : 0), 0) + (rakatDone(b) / 12) * RAWATIB_PTS + revBonus(d) + tathbitBonus(d) + ramadanPoints(d);
 }
 
 /** Plain-English list for the sheet, e.g. "Tahajjud, Witr, Rawātib 8/12". */
@@ -67,6 +68,7 @@ export function bonusList(d: DayLog) {
   const r = rakatDone(d.bonus);
   if (r) out.push(`Rawātib ${r}/12`);
   if (d.tathbit?.page && (d.tathbit.mem || d.tathbit.read)) out.push(`Tathbīt p.${d.tathbit.page} ${d.tathbit.mem}+${d.tathbit.read}/20`);
+  out.push(...ramadanList(d));
 
   return out.join(", ");
 }

@@ -6,6 +6,7 @@ import type { Pillar } from "@/lib/constants";
 import { StoreProvider, useStore } from "@/lib/store";
 import { useFeat } from "@/lib/useFeat";
 import Background from "./Background";
+import RamadanCard from "./Ramadan";
 import { BottomNav, FxLayer, Header, MiniScore } from "./Chrome";
 import { ConfirmHost, SealBanner, UnlockSheet } from "./Sheets";
 import { Welcome } from "./Profile";
@@ -97,6 +98,7 @@ function Shell() {
           ) : view === "today" ? (
             <>
               <SalahCard />
+              <RamadanCard />
               {(["hifz", "preview", "juz", "mulk", "tathbit"] as const).some(feat) && <QuranCard />}
               {feat("work") && <WorkCard />}
               {(feat("walk") || feat("workout")) && <WalkCard />}

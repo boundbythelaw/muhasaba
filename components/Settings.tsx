@@ -8,6 +8,7 @@ import { goalPrefs, on, pagesFor, type Feature, type GoalPrefs, type HifzStep } 
 import { num, tr } from "@/lib/i18n";
 import { blankDay, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { nextRamadan } from "@/lib/ramadan";
 import type { Look } from "@/lib/types";
 import { ACCENTS, LOOK_DEFAULT } from "@/lib/look";
 import { BottomSheet } from "./Sheets";
@@ -31,6 +32,7 @@ const GROUPS: Group[] = [
   ] },
   { title: "Productivity", items: [{ f: "work", name: "Productive time", pts: "20" }] },
   { title: "Salah", items: [{ f: "khushu", name: "Khushūʿ questions", sub: "After each prayer" }] },
+  { title: "Ramadan", items: [{ f: "ramadan", name: "Ramadan mode", sub: "Turns on by itself on 1 Ramaḍān" }] },
   { title: "Other cards", items: [
     { f: "bonus", name: "Bonus deeds" },
     { f: "dhikr", name: "Dhikr counter" },
@@ -164,6 +166,12 @@ function Objectives() {
           })}
         </div>
       ))}
+      {on(g, "ramadan") && (
+        <div className="frow on">
+          <span><b>{tr("Try Ramadan mode today")}</b><small>{tr("Next Ramadan starts {d}", { d: new Date(nextRamadan(t) + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) })}</small></span>
+          <Switch on={!!prefs.ramPreview} label={tr("Try Ramadan mode today")} onChange={() => { setPrefs({ ramPreview: !prefs.ramPreview }); haptic(10); }} />
+        </div>
+      )}
     </div>
   );
 }

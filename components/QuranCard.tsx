@@ -10,6 +10,7 @@ import { useFeat } from "@/lib/useFeat";
 import { goalPrefs, on } from "@/lib/goals";
 import type { Difficulty, QuranLog } from "@/lib/types";
 import TimerBar from "./TimerBar";
+import { HifzTestRow } from "./HifzTest";
 import { CardShell, CheckRow, Pill, Segmented, tap } from "./ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { murajaaPlan, rangeOf } from "@/lib/murajaa";
@@ -135,6 +136,7 @@ export default function QuranCard() {
       </AnimatePresence>
 
       </>}
+      {feat("hifz") && <HifzTestRow />}
       {(feat("preview") || feat("juz")) && <div className="checks">
         {feat("preview") && <CheckRow on={q.preview} title={tr("Previewed tomorrow's pages")} sub={tr("Pages {a}–{b}", { a: po.previewFrom, b: po.previewTo })} points={pts(5)} onToggle={toggle("preview")} />}
         {feat("juz") && <MurajaaRow pts={pts(5)} />}

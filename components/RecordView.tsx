@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 import { useRef, useState } from "react";
 import { PILLAR_NAME, PRAYERS, type Pillar } from "@/lib/constants";
 import { goalsOf } from "@/lib/goals";
+import YearReviewCard from "./YearReview";
 import { addDays, birthday, keyOf, parseKey, shortDate, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
 import { dayBand, fmt, pagesBefore, scoreDay } from "@/lib/scoring";
@@ -119,6 +120,7 @@ export default function RecordView() {
         <div className="xl num">{ks.map((d) => <span key={d}>{parseKey(d).getDate()}</span>)}</div>
       </section>
 
+      <YearReviewCard />
       <InsightsCard />
       <UpdatesCard />
 

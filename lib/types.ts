@@ -106,6 +106,8 @@ export interface DayLog {
   bonus: import("./bonus").BonusLog;
   /** Reasons given when a sealed day was reopened. */
   unlocks?: { at: string; reason: string }[];
+  /** Ramadan: fast, tarāwīḥ, khatm pages, ṣadaqah, Laylat al-Qadr duʿāʾ. */
+  ram?: import("./ramadan").RamadanLog;
   /** The goals this day is counted with (missing = the original ones). */
   g?: import("./goals").DayGoals;
 }
@@ -137,7 +139,9 @@ export interface Prefs {
   mosque?: Record<string, MosqueTimes>;
   /** Your objectives: what is switched off, pages a day (and when that changes), steps, hours. */
   goals?: Partial<import("./goals").GoalPrefs>;
-  /** Look of the app: background and how heavy it may be. */
+  /** Show Ramadan mode today, to try it before Ramadan. */
+  ramPreview?: boolean;
+  /** Look of the app: accent colour. */
   look?: Look;
 }
 
