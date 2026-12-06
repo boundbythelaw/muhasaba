@@ -6,20 +6,23 @@ import { todayKey } from "@/lib/dates";
 import { haptic, toast } from "@/lib/fx";
 import { fmt } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { goalPrefs } from "@/lib/goals";
 import TimerBar from "./TimerBar";
 import { Disclose } from "./ui";
 import { CardShell, Pill, tap } from "./ui";
 
 export default function WorkCard() {
-  const { day, cur, scores, update, timers, setTimers, locked, requestUnlock } = useStore();
+  const { day, cur, scores, update, timers, setTimers, locked, requestUnlock, prefs } = useStore();
+  const H = day.g?.hours ?? (cur >= todayKey() ? goalPrefs(prefs).hours : 3);
+  const at = (h: number) => fmt(h * H / 3);
   const w = day.work;
   const hv = w.hours || 0;
   const running = timers.work?.day === cur ? timers.work : null;
   const isToday = cur === todayKey();
 
   return (
-    <CardShell id="sec-w" title={tr("Productivity")} ar="الإنتاج" value={scores.w} max={20} done={scores.w >= 20} summary={`${fmt(hv)}h${w.topics.length ? " · " + w.topics.map((x) => tr(x)).join(", ") : ""}`}>
-      <p className="sub">{tr("Work, learning the dīn, studies, skills, helping family: anything that moves you forward. 1h = 8 · 2h = 14 · 3h+ = 20")}</p>
+    <CardShell id="sec-w" title={tr("Productivity")} ar="الإنتاج" value={scores.w} max={scores.max.w || 20} done={scores.max.w > 0 && scores.w >= scores.max.w - 0.01} summary={`${fmt(hv)}h${w.topics.length ? " · " + w.topics.map((x) => tr(x)).join(", ") : ""}`}>
+      <p className="sub">{H === 3 ? tr("Work, learning the dīn, studies, skills, helping family: anything that moves you forward. 1h = 8 · 2h = 14 · 3h+ = 20") : tr("Work, learning the dīn, studies, skills, helping family: anything that moves you forward. {a}h = 8 · {b}h = 14 · {c}h+ = 20", { a: at(1), b: at(2), c: at(3) })}</p>
 
       {(isToday || running) && (
         <Disclose label={running ? tr("⏱ Focus session running") : tr("⏱ Focus timer")} open={!!running}>

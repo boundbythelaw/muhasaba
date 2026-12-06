@@ -5,6 +5,7 @@ import { burst, haptic, toast } from "@/lib/fx";
 import { tr, type Lang } from "@/lib/i18n";
 import { PRESETS } from "@/lib/prayerTimes";
 import { useStore } from "@/lib/store";
+import { openSettings } from "@/lib/look";
 import { BottomSheet } from "./Sheets";
 import { Segmented, tap } from "./ui";
 
@@ -20,6 +21,7 @@ export function ProfileCard() {
   return (
     <motion.section className="card" initial={{ opacity: 0, y: 18 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: 0.15 }}>
       <div className="ch"><h2>{tr("Profile & language")}</h2></div>
+      <motion.button className="btn ghost big" onClick={() => openSettings("goals")} {...tap}>⚙︎ {tr("Objectives & look")}</motion.button>
       <div className="lab">{tr("Language")}</div>
       <Segmented ariaLabel={tr("Language")} options={LANGS} value={prefs.lang} onSelect={(v) => { setPrefs({ lang: v }); haptic(8); }} />
       <div className="lab">{tr("You are")}</div>

@@ -6,6 +6,8 @@ import { addDays, parseKey, todayKey } from "@/lib/dates";
 import { haptic, toast } from "@/lib/fx";
 import { juzFill, juzOf, juzRange, overallDiff, pageDiffs, pagesBefore, portion } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { useFeat } from "@/lib/useFeat";
+import { goalPrefs, on } from "@/lib/goals";
 import type { Difficulty, QuranLog } from "@/lib/types";
 import TimerBar from "./TimerBar";
 import { CardShell, CheckRow, Pill, Segmented, tap } from "./ui";
@@ -17,11 +19,29 @@ import { burst } from "@/lib/fx";
 
 export default function QuranCard() {
   const { day, days, prefs, cur, scores, update, timers, setTimers } = useStore();
+  const feat = useFeat();
   const q = day.quran;
   const po = portion(days, prefs, cur);
+  const N = po.n;
   const remain = MUSHAF_PAGES - po.done;
   const finish = parseKey(cur);
-  finish.setDate(finish.getDate() + Math.ceil(remain / 2));
+  finish.setDate(finish.getDate() + Math.ceil(remain / N));
+  // Points shown on each row: a part's share of the 30, scaled like the day's total.
+  const g = day.g ?? { off: goalPrefs(prefs).off };
+  const partsMax = (on(g, "hifz") ? 15 : 0) + (on(g, "preview") ? 5 : 0) + (on(g, "juz") ? 5 : 0) + (on(g, "mulk") ? 5 : 0) || 30;
+  const outOf = Object.values(scores.max).reduce((a, b) => a + b, 0) || 100;
+  const pts = (x: number) => Math.round(((x * 30) / partsMax) * (100 / outOf) * 10) / 10;
+  const memSeg = q.mem === 0 ? 0 : q.mem < N ? 1 : q.mem === N ? 2 : 3;
+  const memOpts = [
+    { value: 0, label: "Not yet" },
+    ...(N >= 2 ? [{ value: 1, label: N === 2 ? "1 page" : tr("Some"), sub: N === 2 ? `+${pts(7)}` : undefined }] : []),
+    { value: 2, label: N === 1 ? "1 page" : N === 2 ? "Both pages" : tr("All {n}", { n: N }), sub: `+${pts(15)}`, tone: "top" as const },
+    { value: 3, label: `${N + 1}+`, sub: "more", tone: "top" as const },
+  ];
+  const setSeg = (v: number) => (d: QuranLog) => {
+    d.mem = v === 0 ? 0 : v === 1 ? (d.mem > 0 && d.mem < N ? d.mem : Math.max(1, Math.floor(N / 2))) : v === 2 ? N : Math.max(N + 1, d.mem);
+  };
+  const stepper = (q.mem > N) || (N >= 3 && q.mem > 0 && q.mem < N);
   const isToday = cur === todayKey();
   const running = timers.hifz?.day === cur ? timers.hifz : null;
   const curJuz = juzOf(po.from);
@@ -36,7 +56,7 @@ export default function QuranCard() {
     prevMem.current = q.mem;
     if (!grew || cur !== todayKey()) return;
     const unrated = pageDiffs(q).some((x) => !x);
-    if (q.music == null) setTimeout(() => setAsk("music"), 700);
+    if (q.music == null && feat("music")) setTimeout(() => setAsk("music"), 700);
     else if (unrated) setTimeout(() => setAsk("pages"), 700);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q.mem, cur]);
@@ -51,8 +71,9 @@ export default function QuranCard() {
   const feel = pageDiffs(q);
 
   return (
-    <CardShell id="sec-q" title={tr("Qur'an")} ar="القرآن" value={scores.q} max={30} done={scores.q >= 30} summary={tr("Pages {a}–{b} memorised, juz read, Al-Mulk twice", { a: po.from, b: po.to })}>
+    <CardShell id="sec-q" title={tr("Qur'an")} ar="القرآن" value={scores.q} max={scores.max.q || 30} done={scores.max.q > 0 && scores.q >= scores.max.q - 0.01} summary={tr("Pages {a}–{b} memorised, juz read, Al-Mulk twice", { a: po.from, b: po.to })}>
 
+      {feat("hifz") && <>
       <div className="portion">
         <div>
           <div className="lab">{tr("Today's ḥifẓ")}</div>
@@ -67,31 +88,30 @@ export default function QuranCard() {
         <TimerBar
           start={running?.start ?? null}
           idleText="Time your memorisation. It fills in the minutes for you."
-          runText={tr("Memorising… tap Done when both pages are solid.")}
+          runText={N === 2 ? tr("Memorising… tap Done when both pages are solid.") : tr("Memorising… tap Done when your pages are solid.")}
           startLabel="Start" stopLabel="Done"
           onStart={() => { setTimers((t) => ({ ...t, hifz: { day: cur, start: Date.now() } })); haptic(15); toast(tr("Bismillāh. Timer running.")); }}
           onStop={(e) => {
             const start = timers.hifz?.start ?? Date.now();
             const m = Math.max(1, Math.round((Date.now() - start) / 60000));
             setTimers((t) => { delete t.hifz; return t; });
-            update((d) => { d.quran.minutes = (d.quran.minutes ?? 0) + m; if (!d.quran.mem) d.quran.mem = 2; }, e, false, { noConfirm: true });
-            toast(tr("{m} min logged. Switch to 1 page if you only got one.", { m }));
+            update((d) => { d.quran.minutes = (d.quran.minutes ?? 0) + m; if (!d.quran.mem) d.quran.mem = N; }, e, false, { noConfirm: true });
+            toast(N === 2 ? tr("{m} min logged. Switch to 1 page if you only got one.", { m }) : tr("{m} min logged.", { m }));
           }}
         />
         </Disclose>
       )}
 
       <div className="lab">{tr("Memorised today?")}</div>
-      <Segmented ariaLabel={tr("Pages memorised")} value={Math.min(q.mem, 3)}
-        options={[{ value: 0, label: "Not yet" }, { value: 1, label: "1 page", sub: "+7" }, { value: 2, label: "Both pages", sub: "+15", tone: "top" }, { value: 3, label: "3+", sub: "more", tone: "top" }]}
-        onSelect={(v, e) => update((d) => { d.quran.mem = v === 3 ? Math.max(3, d.quran.mem) : v; }, e)} />
+      <Segmented ariaLabel={tr("Pages memorised")} value={memSeg} options={memOpts}
+        onSelect={(v, e) => update((d) => setSeg(v)(d.quran), e)} />
       <AnimatePresence initial={false}>
-        {q.mem >= 3 && (
+        {stepper && (
           <motion.div className="morepages" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
-            <motion.button className="sb" aria-label={tr("One page fewer")} {...tap} onClick={(e) => update((d) => { d.quran.mem = Math.max(2, d.quran.mem - 1); }, e)}>−</motion.button>
-            <div className="mp-val"><b className="num">{q.mem}</b> <span>{tr("pages today")}</span></div>
+            <motion.button className="sb" aria-label={tr("One page fewer")} {...tap} onClick={(e) => update((d) => { d.quran.mem = Math.max(1, d.quran.mem - 1); }, e)}>−</motion.button>
+            <div className="mp-val"><b className="num">{q.mem}</b> <span>{tr("pages today")}</span>{q.mem < N && <small className="num"> / {N}</small>}</div>
             <motion.button className="sb" aria-label={tr("One page more")} {...tap} onClick={(e) => update((d) => { d.quran.mem = Math.min(40, d.quran.mem + 1); }, e)}>+</motion.button>
-            <p className="note">{tr("Mā shāʾ Allāh. Tomorrow starts at page {p}.", { p: Math.min(po.from + q.mem, 604) })}</p>
+            {q.mem > N && <p className="note">{tr("Mā shāʾ Allāh. Tomorrow starts at page {p}.", { p: Math.min(po.from + q.mem, 604) })}</p>}
           </motion.div>
         )}
       </AnimatePresence>
@@ -114,17 +134,18 @@ export default function QuranCard() {
         )}
       </AnimatePresence>
 
-      <div className="checks">
-        <CheckRow on={q.preview} title={tr("Previewed tomorrow's pages")} sub={tr("Pages {a}–{b}", { a: po.previewFrom, b: po.previewTo })} points={5} onToggle={toggle("preview")} />
-        <MurajaaRow />
-      </div>
-      <TathbitPanel />
-      <div className="checks">
-        <CheckRow on={q.mulkSubh} title={tr("Sūrat al-Mulk after Subh")} points={2.5} onToggle={toggle("mulkSubh")} />
-        <CheckRow on={q.mulkMaghrib} title={tr("Sūrat al-Mulk after Maghrib")} points={2.5} onToggle={toggle("mulkMaghrib")} />
-      </div>
+      </>}
+      {(feat("preview") || feat("juz")) && <div className="checks">
+        {feat("preview") && <CheckRow on={q.preview} title={tr("Previewed tomorrow's pages")} sub={tr("Pages {a}–{b}", { a: po.previewFrom, b: po.previewTo })} points={pts(5)} onToggle={toggle("preview")} />}
+        {feat("juz") && <MurajaaRow pts={pts(5)} />}
+      </div>}
+      {feat("tathbit") && <TathbitPanel />}
+      {feat("mulk") && <div className="checks">
+        <CheckRow on={q.mulkSubh} title={tr("Sūrat al-Mulk after Subh")} points={pts(2.5)} onToggle={toggle("mulkSubh")} />
+        <CheckRow on={q.mulkMaghrib} title={tr("Sūrat al-Mulk after Maghrib")} points={pts(2.5)} onToggle={toggle("mulkMaghrib")} />
+      </div>}
 
-      {q.mem > 0 && (
+      {q.mem > 0 && feat("music") && (
         <button className="musicrow" onClick={() => setAsk("music")}>
           🎧 {tr("Music the day before")}: <b>{q.music == null ? tr("not answered") : tr(["None", "A little", "Yes"][q.music])}</b>
         </button>
@@ -180,7 +201,7 @@ export default function QuranCard() {
       </div>
       <p className="note">
         {remain > 0
-          ? <>{tr("At 2 pages a day you'll complete the Mushaf around")} <b>{finish.toLocaleDateString(loc(), { month: "long", year: "numeric" })}</b>{tr(", in shāʾ Allāh.")}</>
+          ? <>{tr("At {n} pages a day you'll complete the Mushaf around", { n: N })} <b>{finish.toLocaleDateString(loc(), { month: "long", year: "numeric" })}</b>{tr(", in shāʾ Allāh.")}</>
           : tr("Mushaf complete. Al-ḥamdu lillāh.")}
       </p>
       </Disclose>
@@ -256,13 +277,13 @@ function TathbitPanel() {
  * Murājaʿa: one juz a day over your memorised pages, in order, then back to juz 1.
  * Ticking it counts as the daily juz (+5); the juz you read sets tomorrow's.
  */
-function MurajaaRow() {
+function MurajaaRow({ pts = 5 }: { pts?: number }) {
   const { day, days, prefs, cur, update } = useStore();
   const plan = useMemo(() => murajaaPlan(days, prefs, cur), [days, prefs, cur]);
   const [pick, setPick] = useState(false);
   const q = day.quran;
   if (!plan.lastJuz) {
-    return <CheckRow on={q.juz} title={tr("Murājaʿa · read 1 juz")} sub={tr("Daily revision")} points={5}
+    return <CheckRow on={q.juz} title={tr("Murājaʿa · read 1 juz")} sub={tr("Daily revision")} points={pts}
       onToggle={(e) => update((d) => { d.quran.juz = !d.quran.juz; }, e)} />;
   }
   const r = plan.range!;
@@ -276,7 +297,7 @@ function MurajaaRow() {
       <CheckRow on={q.juz}
         title={tr("Murājaʿa · Juz {j}", { j: plan.juz })}
         sub={`${r.surahs[0]}${r.partial ? "" : ` → ${r.surahs[1]}`} · ${tr("pages {a}–{b}", { a: r.from, b: r.to })}${r.partial ? ` (${tr("memorised part")})` : ""}`}
-        points={5} onToggle={(e) => set(plan.juz, !q.juz, e)} />
+        points={pts} onToggle={(e) => set(plan.juz, !q.juz, e)} />
       <button className="linkbtn" onClick={() => setPick((x) => !x)}>
         {pick ? tr("Close") : tr("Read a different juz?")}
       </button>

@@ -1,5 +1,7 @@
 import type { Difficulty } from "./types";
-import { MAX, MUSHAF_PAGES, PRAYERS, reasonOf, STEP_GOAL } from "./constants";
+import { MAX, MUSHAF_PAGES, PRAYERS, reasonOf, type Pillar } from "./constants";
+import { GOALS_DEFAULT, goalPrefs, goalsOf, on, pagesFor } from "./goals";
+import { todayKey } from "./dates";
 import { latePoints, RULES } from "./rules";
 import { tr } from "./i18n";
 import { blankBonus, bonusPoints, normalizeBonus } from "./bonus";
@@ -77,6 +79,7 @@ export function normalizeDay(d?: Partial<DayLog> | null): DayLog {
       : [],
     bonus: normalizeBonus(d.bonus),
     unlocks: Array.isArray(d.unlocks) ? d.unlocks.map((u) => ({ ...u })) : [],
+    ...(d.g ? { g: { ...d.g, off: [...(d.g.off ?? [])] } } : {}),
   };
 }
 
@@ -100,25 +103,50 @@ export function prayerPoints(d: DayLog, id: PrayerId) {
   return v === 1 ? latePoints(d.late[id]) : 0;
 }
 
-export function scoreDay(d: DayLog): Scores {
-  const p = PRAYERS.reduce((sum, { id }) => sum + prayerPoints(d, id), 0);
-  const q = d.quran;
-  const qs =
-    (q.mem >= 2 ? 15 : q.mem === 1 ? 7 : 0) +
-    (q.preview ? 5 : 0) +
-    (q.juz ? 5 : 0) +
-    (q.mulkSubh ? 2.5 : 0) +
-    (q.mulkMaghrib ? 2.5 : 0);
-  const w = workPoints(d.work.hours);
-  const steps = d.steps ? Math.min(d.steps / STEP_GOAL, 1) : 0;
-  // Rules v2: health = steps 5 + workout 5. Older days: steps alone were 10.
-  const s = (d.v ?? 1) >= 2 ? steps * 5 + (d.workout?.done ? 5 : 0) : steps * 10;
-  return { p, q: qs, w, s, total: p + qs + w + s, bonus: bonusPoints(d) };
+/** Points for the pages memorised: the original 15 / 7 for 2 pages, otherwise in proportion to the day's goal. */
+export function memPoints(mem: number, goal: number) {
+  if (goal === 2) return mem >= 2 ? 15 : mem === 1 ? 7 : 0;
+  return 15 * Math.min(1, Math.max(0, mem) / Math.max(1, goal));
 }
 
-export const ZERO: Scores = { p: 0, q: 0, w: 0, s: 0, total: 0, bonus: 0 };
+/**
+ * The day's score. Each pillar keeps its share of the 100 (40/30/20/10). Inside a pillar, parts you switched off
+ * hand their points to the parts left; a pillar with nothing left is dropped and the rest is scaled back to 100.
+ */
+export function scoreDay(d: DayLog): Scores {
+  const g = goalsOf(d);
+  const p = PRAYERS.reduce((sum, { id }) => sum + prayerPoints(d, id), 0);
+  const q = d.quran;
+  const qParts: [boolean, number, number][] = [
+    [on(g, "hifz"), memPoints(q.mem, g.pages), 15],
+    [on(g, "preview"), q.preview ? 5 : 0, 5],
+    [on(g, "juz"), q.juz ? 5 : 0, 5],
+    [on(g, "mulk"), (q.mulkSubh ? 2.5 : 0) + (q.mulkMaghrib ? 2.5 : 0), 5],
+  ];
+  const scale = (parts: [boolean, number, number][], full: number) => {
+    const m = parts.reduce((n, [o, , x]) => n + (o ? x : 0), 0);
+    return m ? { v: (parts.reduce((n, [o, v]) => n + (o ? v : 0), 0) / m) * full, max: full } : { v: 0, max: 0 };
+  };
+  const qs = scale(qParts, MAX.q);
+  const w = on(g, "work") ? { v: workPoints((d.work.hours * 3) / Math.max(0.25, g.hours)), max: MAX.w } : { v: 0, max: 0 };
+  const steps = d.steps ? Math.min(d.steps / Math.max(1, g.steps), 1) : 0;
+  // Rules v2: health = steps 5 + workout 5. Older days: steps alone were 10.
+  const s = (d.v ?? 1) >= 2
+    ? scale([[on(g, "walk"), steps * 5, 5], [on(g, "workout"), d.workout?.done ? 5 : 0, 5]], MAX.s)
+    : { v: steps * 10, max: MAX.s };
+  const max = { p: MAX.p, q: qs.max, w: w.max, s: s.max };
+  const outOf = max.p + max.q + max.w + max.s;
+  const raw = p + qs.v + w.v + s.v;
+  const total = Math.min(100, (raw / outOf) * 100);
+  return { p, q: qs.v, w: w.v, s: s.v, total: Math.round(total * 100) / 100, bonus: bonusPoints(d), max };
+}
 
-export const isMax = (k: keyof typeof MAX, v: number) => v >= MAX[k] - 0.01;
+/** Pillars that count, for the given scores (all four when unknown). */
+export const pillarsOf = (s?: Pick<Scores, "max"> | null) => (Object.keys(MAX) as Pillar[]).filter((k) => !s || s.max[k] > 0);
+
+export const ZERO: Scores = { p: 0, q: 0, w: 0, s: 0, total: 0, bonus: 0, max: { ...MAX } };
+
+export const isMax = (k: keyof typeof MAX, v: number, max: number = MAX[k]) => max > 0 && v >= max - 0.01;
 
 /** Day colour from the score: 90+ green · 70–89 yellow · 50–69 red · under 50 black. */
 export type Band = "green" | "yellow" | "red" | "black";
@@ -150,11 +178,20 @@ export function pagesBefore(days: Record<string, DayLog>, prefs: Prefs, k: strin
   return Math.min(n, MUSHAF_PAGES);
 }
 
+/** Pages a day for day `k`: what the day was counted with, or (today and later) your current plan. */
+export function pagesGoal(days: Record<string, DayLog>, prefs: Prefs, k: string, done: number) {
+  const d = days[k];
+  if (d?.g) return d.g.pages;
+  if (k >= todayKey()) return pagesFor(goalPrefs(prefs), k, done + 1);
+  return d ? 2 : pagesFor(prefs.goals ? goalPrefs(prefs) : GOALS_DEFAULT, k, done + 1);
+}
+
 export function portion(days: Record<string, DayLog>, prefs: Prefs, k: string) {
   const done = pagesBefore(days, prefs, k);
+  const n = pagesGoal(days, prefs, k, done);
   const from = Math.min(done + 1, MUSHAF_PAGES);
-  const to = Math.min(done + 2, MUSHAF_PAGES);
-  return { done, from, to, previewFrom: Math.min(to + 1, MUSHAF_PAGES), previewTo: Math.min(to + 2, MUSHAF_PAGES) };
+  const to = Math.min(done + n, MUSHAF_PAGES);
+  return { done, from, to, n, previewFrom: Math.min(to + 1, MUSHAF_PAGES), previewTo: Math.min(to + n, MUSHAF_PAGES) };
 }
 
 /** Standard Madinah mushaf: juz 1 = pages 1–21, then 20 pages per juz, juz 30 ends on 604. */

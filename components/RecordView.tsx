@@ -3,10 +3,11 @@ import CalendarCard from "./CalendarCard";
 import { loc, tr } from "@/lib/i18n";
 import { motion } from "framer-motion";
 import { useRef, useState } from "react";
-import { MAX, PILLAR_NAME, PRAYERS, STEP_GOAL, type Pillar } from "@/lib/constants";
+import { PILLAR_NAME, PRAYERS, type Pillar } from "@/lib/constants";
+import { goalsOf } from "@/lib/goals";
 import { addDays, birthday, keyOf, parseKey, shortDate, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
-import { dayBand, fmt, isMax, pagesBefore, scoreDay } from "@/lib/scoring";
+import { dayBand, fmt, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
 import SheetCard from "./SheetCard";
 import { ProfileCard } from "./Profile";
@@ -36,16 +37,19 @@ export default function RecordView() {
   const avg = last7.length ? last7.reduce((a, d) => a + (total(d) ?? 0), 0) / last7.length : 0;
   let prayed = 0, mosque = 0, early = 0, hrs = 0, walks = 0, bonusPts = 0, tahajjud = 0;
   const pil: Record<Pillar, number> = { p: 0, q: 0, w: 0, s: 0 };
+  const pmax: Record<Pillar, number> = { p: 0, q: 0, w: 0, s: 0 };
   for (const d of last7) {
     const log = days[d], s = scoreDay(log);
-    (Object.keys(pil) as Pillar[]).forEach((x) => (pil[x] += s[x]));
+    (Object.keys(pil) as Pillar[]).forEach((x) => { pil[x] += s[x]; pmax[x] += s.max[x]; });
     for (const { id } of PRAYERS) { const v = log.prayers[id]; if (v != null) { prayed++; if (v >= 1) mosque++; if (v === 2) early++; } }
     hrs += log.work.hours || 0;
     bonusPts += s.bonus;
     if (log.bonus.tahajjud) tahajjud++;
-    if ((log.steps ?? 0) >= STEP_GOAL) walks++;
+    if ((log.steps ?? 0) >= goalsOf(log).steps) walks++;
   }
-  const weakest = last7.length ? (Object.keys(pil) as Pillar[]).sort((a, b) => pil[a] / MAX[a] - pil[b] / MAX[b])[0] : null;
+  const shown = (Object.keys(pil) as Pillar[]).filter((x) => pmax[x] > 0);
+  const share = (x: Pillar) => (pmax[x] ? pil[x] / pmax[x] : 0);
+  const weakest = shown.length ? [...shown].sort((a, b) => share(a) - share(b))[0] : null;
   const memorised = pagesBefore(days, prefs, addDays(t, 1)) - (Number(prefs.basePage) || 0);
   const bd = birthday();
   const open = (d: string) => { goTo(d); setView("today"); window.scrollTo({ top: 0, behavior: "smooth" }); };
@@ -121,13 +125,13 @@ export default function RecordView() {
       <section className="card">
         <div className="ch"><h2>{tr("This week by pillar")}</h2></div>
         <div className="pbars">
-          {(Object.keys(MAX) as Pillar[]).map((x) => {
-            const v = last7.length ? pil[x] / last7.length : 0;
+          {shown.map((x) => {
+            const v = share(x);
             return (
               <div className="pl" key={x}>
                 <span className="lbl">{tr(PILLAR_NAME[x])}</span>
-                <Bar pct={(v / MAX[x]) * 100} max={isMax(x, v)} />
-                <span className="pts num">{Math.round((v / MAX[x]) * 100)}%</span>
+                <Bar pct={v * 100} max={v >= 0.9999} />
+                <span className="pts num">{Math.round(v * 100)}%</span>
               </div>
             );
           })}

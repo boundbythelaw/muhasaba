@@ -1,15 +1,15 @@
 "use client";
-import { MAX } from "@/lib/constants";
 import { getName, tr } from "@/lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { THEME_KEY } from "@/lib/constants";
 import { addDays, shortDate, todayKey } from "@/lib/dates";
 import { haptic, subscribeFx, toast, type FloatEvt } from "@/lib/fx";
-import { dayBand, fmt, grade, scoreDay } from "@/lib/scoring";
+import { dayBand, fmt, grade, pillarsOf, scoreDay } from "@/lib/scoring";
 import { useStore, type View } from "@/lib/store";
 import { tap } from "./ui";
 import { statusLine } from "./SheetCard";
+import { SettingsIcon, SettingsSheet } from "./Settings";
 
 /* ---------- Header with theme switch ---------- */
 type Theme = "auto" | "light" | "dark";
@@ -23,6 +23,12 @@ function ThemeIcon({ theme }: { theme: Theme }) {
 
 export function Header() {
   const [theme, setTheme] = useState<Theme>("auto");
+  const [settings, setSettings] = useState<null | "goals" | "look">(null);
+  useEffect(() => {
+    const f = (e: Event) => setSettings((e as CustomEvent).detail ?? "goals");
+    addEventListener("muhasaba:settings", f);
+    return () => removeEventListener("muhasaba:settings", f);
+  }, []);
   useEffect(() => {
     try { const t = localStorage.getItem(THEME_KEY); if (t === "light" || t === "dark") setTheme(t); } catch { /* ignore */ }
   }, []);
@@ -45,6 +51,7 @@ export function Header() {
       <div className="tright">
       <StreakFlame />
       <SyncChip />
+      <motion.button className="iconbtn" onClick={() => { setSettings("goals"); haptic(8); }} aria-label={tr("Objectives & look")} {...tap}><SettingsIcon /></motion.button>
       <motion.button className="iconbtn" onClick={cycle} aria-label={tr(THEME_NAME[theme])} {...tap}>
         <AnimatePresence mode="wait" initial={false}>
           <motion.span key={theme} initial={{ rotate: -90, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} exit={{ rotate: 90, opacity: 0 }} transition={{ duration: 0.2 }} style={{ display: "grid" }}>
@@ -53,6 +60,7 @@ export function Header() {
         </AnimatePresence>
       </motion.button>
       </div>
+      <SettingsSheet open={!!settings} start={settings ?? "goals"} onClose={() => setSettings(null)} />
     </header>
   );
 }
@@ -202,8 +210,8 @@ export function MiniScore() {
             <b className={`num band-${dayBand(scores.total)}`}>{Math.round(scores.total)}</b>
             <span className="mini-t">{cur === todayKey() ? tr("Today") : shortDate(cur)} · {grade(scores.total, cur === todayKey())}</span>
             <span className="mini-bars" aria-hidden="true">
-              {(["p", "q", "w", "s"] as const).map((k) => (
-                <i key={k} className={`mb-${k}`}><motion.em initial={false} animate={{ width: `${(scores[k] / MAX[k]) * 100}%` }} /></i>
+              {pillarsOf(scores).map((k) => (
+                <i key={k} className={`mb-${k}`}><motion.em initial={false} animate={{ width: `${(scores[k] / scores.max[k]) * 100}%` }} /></i>
               ))}
             </span>
           </span>

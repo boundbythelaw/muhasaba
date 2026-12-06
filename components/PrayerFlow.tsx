@@ -7,6 +7,7 @@ import { tr } from "@/lib/i18n";
 import { latePoints } from "@/lib/rules";
 import { excused, prayerPoints } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { useFeat } from "@/lib/useFeat";
 import type { Khushu } from "@/lib/types";
 import { BottomSheet } from "./Sheets";
 import { tap } from "./ui";
@@ -40,6 +41,7 @@ type Step = "late" | "why" | "khushu";
  */
 export default function PrayerFlow({ id, start, onClose }: { id: PrayerId | null; start?: Step; onClose: () => void }) {
   const { day, update, cur, prefs } = useStore();
+  const feat = useFeat();
   const mark = id ? day.prayers[id] : undefined;
   const v2 = (day.v ?? 1) >= 2;
   const steps = useMemo<Step[]>(() => {
@@ -47,7 +49,7 @@ export default function PrayerFlow({ id, start, onClose }: { id: PrayerId | null
     const s: Step[] = [];
     if (mark === 1 && v2) s.push("late");
     if (mark === 0 || mark === 1) s.push("why");
-    if (mark != null && day.why[id]?.r !== "period") s.push("khushu");
+    if (mark != null && day.why[id]?.r !== "period" && feat("khushu")) s.push("khushu");
     return s;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, mark, v2]);

@@ -5,7 +5,8 @@ import { getName, setLocaleState, tr } from "./i18n";
 import { addDays, todayKey } from "./dates";
 import { ask, burst, floatPoints, haptic, pointOf, toast } from "./fx";
 import { countWords, GRACE_MS, isSealed, overwrites, UNLOCK_MINUTES, UNLOCK_WORDS } from "./guard";
-import { isMax, normalizeDay, scoreDay, ZERO } from "./scoring";
+import { blankDay, isMax, normalizeDay, pagesBefore, scoreDay } from "./scoring";
+import { dayGoals, goalPrefs } from "./goals";
 import { buildRow, EMPTY_SHEET, postToSheet, type SheetState, type SyncStatus } from "./sheetSync";
 import { directVideoUpload } from "./driveUpload";
 import { lightenVideo, LIGHT_FROM_BYTES } from "./compress";
@@ -84,7 +85,11 @@ function load(): StoredData {
     for (const k in raw.days ?? {}) days[k] = normalizeDay(raw.days[k]);
     // Installs from before profiles existed belong to Mohamed: keep his settings and skip the welcome screen.
     const legacy = raw.prefs && raw.prefs.name === undefined ? MOHAMED_PREFS : {};
-    return { days, prefs: { ...DEFAULT_PREFS, ...legacy, ...(raw.prefs ?? {}) }, timers: raw.timers ?? {}, sheet: { ...EMPTY_SHEET, ...(raw.sheet ?? {}) }, docs: raw.docs ?? {} };
+    const prefs: Prefs = { ...DEFAULT_PREFS, ...legacy, ...(raw.prefs ?? {}) };
+    // Today (and any later day) always follows your current objectives; the past keeps what it was counted with.
+    const t = todayKey();
+    for (const k of Object.keys(days).sort()) if (k >= t) days[k] = { ...days[k], g: dayGoals(goalPrefs(prefs), k, pagesBefore(days, prefs, k) + 1) };
+    return { days, prefs, timers: raw.timers ?? {}, sheet: { ...EMPTY_SHEET, ...(raw.sheet ?? {}) }, docs: raw.docs ?? {} };
   } catch {
     return empty;
   }
@@ -200,6 +205,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const scoresOf = useCallback((k: string) => (days[k] ? scoreDay(days[k]) : null), [days]);
+  /** The goals a day starts with, from your current settings. */
+  const goalsFor = useCallback((k: string) => dayGoals(goalPrefs(prefsRef.current), k, pagesBefore(daysRef.current, prefsRef.current, k) + 1), []);
+  /** An empty day carrying those goals (so an untouched today still shows the right pillars). */
+  const goalsDay = useCallback((k: string) => ({ ...blankDay(), g: goalsFor(k) }), [goalsFor]);
 
   const curRef = useRef(cur);
   curRef.current = cur;
@@ -241,8 +250,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         for (const o of ow) graceRef.current[`${cur}|${o.field}`] = Date.now() + GRACE_MS;
       }
       const prev = daysRef.current[cur];
-      const before = prev ? scoreDay(prev) : ZERO;
+      const before = scoreDay(prev ?? goalsDay(cur));
       const next = normalizeDay(prev);
+      // Today (and a day touched for the first time) is counted with your current goals; past days keep theirs.
+      if (cur >= todayKey() || !prev) next.g = goalsFor(cur);
       mutate(next);
       const after = scoreDay(next);
       daysRef.current = { ...daysRef.current, [cur]: next };
@@ -265,7 +276,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         return true;
       }
       for (const k of Object.keys(MAX) as Pillar[]) {
-        if (isMax(k, after[k]) && !isMax(k, before[k])) {
+        if (isMax(k, after[k], after.max[k]) && !isMax(k, before[k], before.max[k])) {
           burst(pt.x, pt.y);
           toast(tr(CELEBRATE[k]));
           break;
@@ -291,6 +302,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const setPrefs = useCallback((p: Partial<Prefs>) => {
     setPrefsState((x) => ({ ...x, ...p }));
+    // New objectives apply from today: today's record is recounted, the past is left as it was.
+    if ("goals" in p || "basePage" in p || "baseDate" in p) {
+      prefsRef.current = { ...prefsRef.current, ...p };
+      const t = todayKey();
+      const later = Object.keys(daysRef.current).filter((k) => k >= t);
+      if (later.length) {
+        const next = { ...daysRef.current };
+        for (const k of later.sort()) next[k] = { ...next[k], g: dayGoals(goalPrefs(prefsRef.current), k, pagesBefore(next, prefsRef.current, k) + 1) };
+        daysRef.current = next;
+        setDays(next);
+        markDirty(later);
+      }
+    }
     // Only the Qur'an start point changes what is sent to the sheet.
     if ("basePage" in p || "baseDate" in p) markDirty(Object.keys(daysRef.current));
   }, [markDirty]);
@@ -582,7 +606,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const day = useMemo(() => normalizeDay(days[cur]), [days, cur]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const locked = useMemo(() => !!cur && isLocked(cur), [cur, unlockedUntil, lockTick, isLocked]);
-  const scores = useMemo(() => (days[cur] ? scoreDay(days[cur]) : ZERO), [days, cur]);
+  const scores = useMemo(() => scoreDay(days[cur] ?? goalsDay(cur)), [days, cur, prefs, goalsDay]);
 
   const value: StoreValue = {
     hydrated, days, prefs, timers, cur, dir, view, day, scores, scoresOf,

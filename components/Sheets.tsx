@@ -2,6 +2,7 @@
 import { loc, num, tr } from "@/lib/i18n";
 import { AnimatePresence, motion, type PanInfo , useDragControls } from "framer-motion";
 import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { STEP_GOAL } from "@/lib/constants";
 import { longDate } from "@/lib/dates";
 import { haptic, subscribeAsk, toast, type AskRequest } from "@/lib/fx";
@@ -21,7 +22,11 @@ export function BottomSheet({ open, onClose, children, label }: { open: boolean;
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
   }, [open, onClose]);
-  return (
+  // Rendered at the end of the page, so a glass card (which traps fixed elements) can't clip or shift it.
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useEffect(() => setHost(document.body), []);
+  if (!host) return null;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <>
@@ -38,7 +43,8 @@ export function BottomSheet({ open, onClose, children, label }: { open: boolean;
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    host,
   );
 }
 
@@ -117,7 +123,7 @@ export function UnlockSheet() {
 }
 
 /* ---------- Steps editor ---------- */
-export function StepsSheet({ open, onClose, value, onSave }: { open: boolean; onClose: () => void; value: number | null; onSave: (n: number | null) => void }) {
+export function StepsSheet({ open, onClose, value, onSave, goal = STEP_GOAL }: { open: boolean; onClose: () => void; value: number | null; goal?: number; onSave: (n: number | null) => void }) {
   const [n, setN] = useState(value ?? 0);
   useEffect(() => { if (open) setN(value ?? 0); }, [open, value]);
   const bump = (d: number) => { setN((x) => Math.max(0, Math.min(100000, x + d))); haptic(5); };
@@ -133,7 +139,7 @@ export function StepsSheet({ open, onClose, value, onSave }: { open: boolean; on
             onChange={(e) => setN(Math.max(0, Math.min(100000, parseInt(e.target.value.replace(/\D/g, ""), 10) || 0)))} aria-label={tr("Steps")} />
           <motion.button className="sb" onClick={() => bump(500)} aria-label={tr("500 more")} {...tap}>+</motion.button>
         </div>
-        <p className={`sheet-msg center ${n >= STEP_GOAL ? "ok" : ""}`}>{n >= STEP_GOAL ? tr("Minimum met ✓") : tr("{n} to reach 8,000", { n: num(STEP_GOAL - n) })}</p>
+        <p className={`sheet-msg center ${n >= goal ? "ok" : ""}`}>{n >= goal ? tr("Minimum met ✓") : tr("{n} to reach {g}", { n: num(goal - n), g: num(goal) })}</p>
         <div className="row center">
           {[4000, 6000, 8000, 10000, 12000, 15000].map((p) => (
             <motion.button key={p} className={`pill ${n === p ? "on" : ""}`} onClick={() => { setN(p); haptic(5); }} {...tap}>{p / 1000}k</motion.button>

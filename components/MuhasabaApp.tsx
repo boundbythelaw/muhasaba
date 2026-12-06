@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { useEffect } from "react";
 import type { Pillar } from "@/lib/constants";
 import { StoreProvider, useStore } from "@/lib/store";
+import { useFeat } from "@/lib/useFeat";
+import Background from "./Background";
 import { BottomNav, FxLayer, Header, MiniScore } from "./Chrome";
 import { ConfirmHost, SealBanner, UnlockSheet } from "./Sheets";
 import { Welcome } from "./Profile";
@@ -36,6 +38,7 @@ function ShukrCard() {
 
 function Shell() {
   const { hydrated, view, cur, dir, shiftDay, setView } = useStore();
+  const feat = useFeat();
   useCalendarSync();
 
   // Arrow keys move between days on a keyboard.
@@ -94,14 +97,14 @@ function Shell() {
           ) : view === "today" ? (
             <>
               <SalahCard />
-              <QuranCard />
-              <WorkCard />
-              <WalkCard />
-              <BonusCard />
-              <DhikrCard />
-              <CheckinCard />
-              <SelfControlCard />
-              <ShukrCard />
+              {(["hifz", "preview", "juz", "mulk", "tathbit"] as const).some(feat) && <QuranCard />}
+              {feat("work") && <WorkCard />}
+              {(feat("walk") || feat("workout")) && <WalkCard />}
+              {feat("bonus") && <BonusCard />}
+              {feat("dhikr") && <DhikrCard />}
+              {feat("checkin") && <CheckinCard />}
+              {feat("sc") && <SelfControlCard />}
+              {feat("shukr") && <ShukrCard />}
               <p className="foot">{tr("Swipe the top card or use ‹ › to move between days. Everything saves as you tap.")}</p>
             </>
           ) : (
@@ -114,10 +117,11 @@ function Shell() {
       <ConfirmHost />
       <UnlockSheet />
       <Welcome />
-      <CheckinNudge />
+      {feat("checkin") && <CheckinNudge />}
       <UploadPill />
       <WhatsNew />
       <FxLayer />
+      <Background />
     </div>
   );
 }

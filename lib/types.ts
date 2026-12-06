@@ -106,6 +106,8 @@ export interface DayLog {
   bonus: import("./bonus").BonusLog;
   /** Reasons given when a sealed day was reopened. */
   unlocks?: { at: string; reason: string }[];
+  /** The goals this day is counted with (missing = the original ones). */
+  g?: import("./goals").DayGoals;
 }
 
 export interface Prefs {
@@ -133,7 +135,15 @@ export interface Prefs {
   hifzTarget?: string;
   /** Your mosque's own times, per place (key = prayerLoc.id). */
   mosque?: Record<string, MosqueTimes>;
+  /** Your objectives: what is switched off, pages a day (and when that changes), steps, hours. */
+  goals?: Partial<import("./goals").GoalPrefs>;
+  /** Look of the app: background and how heavy it may be. */
+  look?: Look;
 }
+
+export type BgKind = "simple" | "aurora" | "stars" | "geometry" | "nebula";
+export interface Look { bg: BgKind; quality: "auto" | "high" | "low"; accent?: string }
+
 
 /**
  * A mosque's timetable for one place. For each prayer: `adhan` "HH:MM" replaces the calculated time;
@@ -163,6 +173,8 @@ export interface Scores {
   total: number;
   /** Voluntary acts, on top of the 100 (never part of total). */
   bonus: number;
+  /** Points each pillar is out of for this day (0 = switched off). */
+  max: Record<import("./constants").Pillar, number>;
 }
 
 export interface StoredData {

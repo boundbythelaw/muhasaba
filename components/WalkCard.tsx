@@ -2,15 +2,23 @@
 import { num, tr } from "@/lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { useState } from "react";
-import { STEP_GOAL } from "@/lib/constants";
+import { goalPrefs, on } from "@/lib/goals";
+import { useFeat } from "@/lib/useFeat";
 import { burst, haptic, toast } from "@/lib/fx";
 import { useStore } from "@/lib/store";
+import { todayKey } from "@/lib/dates";
 import { StepsSheet } from "./Sheets";
 import { AnimatedNumber, CardShell, Pill } from "./ui";
 
 export default function WalkCard() {
-  const { day, scores, update, locked, requestUnlock, cur } = useStore();
+  const { day, scores, update, locked, requestUnlock, cur, prefs } = useStore();
+  const feat = useFeat();
   const v2 = (day.v ?? 1) >= 2;
+  const gp = goalPrefs(prefs);
+  const g = day.g ?? { off: gp.off, steps: cur >= todayKey() ? gp.steps : 8000 };
+  const STEP_GOAL = g.steps;
+  const walkOn = feat("walk"), woOn = v2 && feat("workout");
+  const both = on(g, "walk") && on(g, "workout");
   const [editing, setEditing] = useState(false);
   const st = day.steps ?? 0;
   const pct = Math.min(st / STEP_GOAL, 1);
@@ -26,14 +34,15 @@ export default function WalkCard() {
       const r = document.getElementById("steps-meter")?.getBoundingClientRect();
       burst(r ? r.right - 20 : innerWidth / 2, r ? r.top + 10 : innerHeight / 2);
       haptic(25);
-      toast(tr("8,000 reached. Minimum met."));
+      toast(tr("{n} reached. Minimum met.", { n: num(STEP_GOAL) }));
     }
   };
 
   return (
-    <CardShell id="sec-s" title={tr("Health")} ar="الصحة" value={scores.s} max={10} done={scores.s >= 10}
+    <CardShell id="sec-s" title={tr("Health")} ar="الصحة" value={scores.s} max={scores.max.s || 10} done={scores.max.s > 0 && scores.s >= scores.max.s - 0.01}
       summary={`${tr("{n} steps", { n: num(st) })}${day.workout.done ? " · " + tr("workout ✓") : ""}`}>
-      {v2 && <p className="sub">{tr("Steps 5 (8,000) + home workout 5.")}</p>}
+      {v2 && both && <p className="sub">{tr("Steps 5 ({n}) + home workout 5.", { n: num(STEP_GOAL) })}</p>}
+      {walkOn && <>
       <motion.button className="stepscard" onClick={() => (locked ? requestUnlock(cur) : setEditing(true))} whileTap={{ scale: 0.98 }} aria-label={tr("Edit steps")}>
         <div className="stepsbig">
           <b className="num"><AnimatedNumber value={st} /></b>
@@ -43,7 +52,7 @@ export default function WalkCard() {
         </div>
         <div className="stepmeter" id="steps-meter">
           <motion.div className={st >= STEP_GOAL ? "full" : ""} initial={false} animate={{ width: `${pct * 100}%` }} transition={{ type: "spring", stiffness: 140, damping: 20 }} />
-          {Array.from({ length: 8 }, (_, i) => <i key={i} style={{ left: `${((i + 1) / 8) * 100}%` }} />)}
+          {Array.from({ length: Math.max(1, Math.round(STEP_GOAL / 1000)) }, (_, i) => <i key={i} style={{ left: `${((i + 1) * 1000 / STEP_GOAL) * 100}%` }} />)}
         </div>
         <span className="editlink">{tr("✎ Edit steps")}</span>
       </motion.button>
@@ -52,8 +61,9 @@ export default function WalkCard() {
           <Pill key={n} on={day.steps === n} onClick={(e) => save(day.steps === n ? null : n, e)}>{n / 1000}k</Pill>
         ))}
       </div>
-      {v2 ? <WorkoutPanel /> : <p className="note">{tr("The workout wasn't in the app yet on this day, so steps count for all 10.")}</p>}
-      <StepsSheet open={editing} onClose={() => setEditing(false)} value={day.steps} onSave={(n) => save(n)} />
+      </>}
+      {woOn ? <WorkoutPanel /> : v2 ? null : <p className="note">{tr("The workout wasn't in the app yet on this day, so steps count for all 10.")}</p>}
+      <StepsSheet open={editing} onClose={() => setEditing(false)} value={day.steps} goal={STEP_GOAL} onSave={(n) => save(n)} />
     </CardShell>
   );
 }

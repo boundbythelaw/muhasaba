@@ -2,13 +2,14 @@
 import { tr } from "@/lib/i18n";
 import { AnimatePresence, motion, type PanInfo } from "framer-motion";
 import { useState } from "react";
-import { MAX, PILLAR_NAME, prayerName, PRAYERS, STEP_GOAL, type Pillar, type PrayerId } from "@/lib/constants";
+import { MAX, PILLAR_NAME, prayerName, PRAYERS, type Pillar, type PrayerId } from "@/lib/constants";
 import { getLang, getName, num } from "@/lib/i18n";
 import { fmtTime, mosqueDay, nextPrayerAt, untilText } from "@/lib/prayerTimes";
 import { useEffect } from "react";
 import { addDays, birthday, greeting, hijri, keyOf, longDate, ordinal, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
-import { checkinDone, dayBand, fmt, grade, isMax, portion } from "@/lib/scoring";
+import { checkinDone, dayBand, fmt, grade, isMax, memPoints, pillarsOf, portion } from "@/lib/scoring";
+import { dayGoals, goalPrefs, on, type DayGoals } from "@/lib/goals";
 import type { DayLog, Scores } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { AnimatedNumber, Bar, tap } from "./ui";
@@ -16,34 +17,47 @@ import { AnimatedNumber, Bar, tap } from "./ui";
 const R = 54;
 const C = 2 * Math.PI * R;
 const GAP = 6;
-/** The ring is split into the four pillars, each as long as its share of the 100 points. */
-const SEGMENTS = (() => {
+/** The ring is split into the pillars that count, each as long as its share of the points. */
+function segments(max: Record<Pillar, number>) {
+  const out = Object.values(max).reduce((a, b) => a + b, 0) || 100;
   let at = 0;
-  return (Object.keys(MAX) as Pillar[]).map((k) => {
-    const full = (MAX[k] / 100) * C;
+  return (Object.keys(MAX) as Pillar[]).filter((k) => max[k] > 0).map((k) => {
+    const full = (max[k] / out) * C;
     const seg = { k, start: at + GAP / 2, len: full - GAP };
     at += full;
     return seg;
   });
-})();
+}
 
 /** The next few points worth earning, in the order of the day. */
-function nextUp(day: DayLog, scores: Scores, portionText: string, started: (id: string) => boolean, nameOf: (id: PrayerId) => string): { text: string; pts: string; target: Pillar | "journal" | "c" } {
+function nextUp(day: DayLog, scores: Scores, g: DayGoals, portionText: string, started: (id: string) => boolean, nameOf: (id: PrayerId) => string): { text: string; pts: string; target: Pillar | "journal" | "c" } {
   // Only prayers whose time has already come are worth logging now.
   const firstPrayer = PRAYERS.find(({ id }) => day.prayers[id] == null && started(id));
   if (firstPrayer) return { text: tr("Log {p}", { p: tr(nameOf(firstPrayer.id)) }), pts: tr("up to +8"), target: "p" };
   // After Maghrib, the required check-in comes first.
-  if (started("maghrib") && !checkinDone(day.checkin)) return { text: tr("Evening check-in"), pts: tr("required"), target: "c" };
-  if (day.quran.mem < 2) return { text: tr("Memorise {x}", { x: portionText }), pts: day.quran.mem ? "+8" : "+15", target: "q" };
-  if (!day.quran.mulkSubh) return { text: tr("Al-Mulk after Subh"), pts: "+2.5", target: "q" };
-  if (!day.quran.juz) return { text: tr("Read your juz"), pts: "+5", target: "q" };
-  if (!day.quran.preview) return { text: tr("Preview tomorrow's pages"), pts: "+5", target: "q" };
-  if (!day.quran.mulkMaghrib) return { text: tr("Al-Mulk after Maghrib"), pts: "+2.5", target: "q" };
-  if (scores.w < 20) return { text: tr("Productive time"), pts: `+${fmt(20 - scores.w)}`, target: "w" };
-  if (scores.s < 10) return { text: tr("Walk {n} more steps", { n: num(STEP_GOAL - (day.steps ?? 0)) }), pts: `+${fmt(10 - scores.s)}`, target: "s" };
-  if (!checkinDone(day.checkin)) return { text: tr("Evening check-in"), pts: tr("required"), target: "c" };
+  const ci = on(g, "checkin");
+  if (ci && started("maghrib") && !checkinDone(day.checkin)) return { text: tr("Evening check-in"), pts: tr("required"), target: "c" };
+  const memPts = (n: number) => `+${fmt((memPoints(n, g.pages) - memPoints(day.quran.mem, g.pages)) * scores.max.q / 30 * 100 / outOf(scores))}`;
+  const pts = (x: number, k: Pillar) => `+${fmt((x * scores.max[k]) / qMax(g, k) * 100 / outOf(scores))}`;
+  if (on(g, "hifz") && day.quran.mem < g.pages) return { text: tr("Memorise {x}", { x: portionText }), pts: memPts(g.pages), target: "q" };
+  if (on(g, "mulk") && !day.quran.mulkSubh) return { text: tr("Al-Mulk after Subh"), pts: pts(2.5, "q"), target: "q" };
+  if (on(g, "juz") && !day.quran.juz) return { text: tr("Read your juz"), pts: pts(5, "q"), target: "q" };
+  if (on(g, "preview") && !day.quran.preview) return { text: tr("Preview tomorrow's pages"), pts: pts(5, "q"), target: "q" };
+  if (on(g, "mulk") && !day.quran.mulkMaghrib) return { text: tr("Al-Mulk after Maghrib"), pts: pts(2.5, "q"), target: "q" };
+  if (scores.max.w && scores.w < scores.max.w - 0.01) return { text: tr("Productive time"), pts: `+${fmt((scores.max.w - scores.w) * 100 / outOf(scores))}`, target: "w" };
+  if (on(g, "walk") && (day.steps ?? 0) < g.steps) return { text: tr("Walk {n} more steps", { n: num(g.steps - (day.steps ?? 0)) }), pts: `+${fmt((Math.min(1, 1 - (day.steps ?? 0) / g.steps) * pts1(g)) * 100 / outOf(scores))}`, target: "s" };
+  if (on(g, "workout") && !day.workout.done) return { text: tr("Home workout"), pts: `+${fmt(pts1(g, true) * 100 / outOf(scores))}`, target: "s" };
+  if (ci && !checkinDone(day.checkin)) return { text: tr("Evening check-in"), pts: tr("required"), target: "c" };
   return { text: tr("Everything's done. Write about your day"), pts: "✎", target: "journal" };
 }
+
+const outOf = (s: Scores) => Object.values(s.max).reduce((a, b) => a + b, 0) || 100;
+/** Points the Qur'an parts left on are out of (so a part's 5 grows when others are off). */
+function qMax(g: DayGoals, _k: Pillar) {
+  return (on(g, "hifz") ? 15 : 0) + (on(g, "preview") ? 5 : 0) + (on(g, "juz") ? 5 : 0) + (on(g, "mulk") ? 5 : 0) || 30;
+}
+/** Health points for steps (or the workout) once the other may be off. */
+const pts1 = (g: DayGoals, workout = false) => (on(g, workout ? "walk" : "workout") ? 5 : 10);
 
 export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c") => void }) {
   const { cur, dir, scores, shiftDay, goTo, day, days, prefs } = useStore();
@@ -51,7 +65,8 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
   const isTodayKey = cur === todayKey();
   let times: Record<string, Date> | null = null;
   try { times = mosqueDay(cur, prefs.prayerLoc, prefs.asr, prefs.mosque?.[prefs.prayerLoc.id], prefs.gender !== "f").times; } catch { times = null; }
-  const nu = nextUp(day, scores, tr("pages {a}–{b}", { a: po.from, b: po.to }), (id) => !isTodayKey || !times || times[id].getTime() <= Date.now(), (id) => prayerName(id, cur, prefs.gender).en);
+  const goals = day.g ?? dayGoals(goalPrefs(prefs), cur, po.from);
+  const nu = nextUp(day, scores, goals, tr("pages {a}–{b}", { a: po.from, b: po.to }), (id) => !isTodayKey || !times || times[id].getTime() <= Date.now(), (id) => prayerName(id, cur, prefs.gender).en);
   const [hintSeen, setHintSeen] = useState(false);
   const t = todayKey();
   const isToday = cur === t;
@@ -106,8 +121,8 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
           <motion.button id="score-ring" className={`ring ${full ? "full" : ""}`} onClick={ringTap} aria-label={`Score ${Math.round(scores.total)} of 100`}
             whileTap={{ scale: 0.94 }} animate={full ? { scale: [1, 1.08, 1] } : { scale: 1 }}>
             <svg viewBox="0 0 132 132">
-              {SEGMENTS.map(({ k, start, len }) => {
-                const fill = Math.max(0, Math.min(1, scores[k] / MAX[k]));
+              {segments(scores.max).map(({ k, start, len }) => {
+                const fill = Math.max(0, Math.min(1, scores[k] / scores.max[k]));
                 return (
                   <g key={k}>
                     <circle className="trk" cx="66" cy="66" r={R} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-start} />
@@ -130,11 +145,11 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
                 {scores.total > 0 && <i className={`bdot band-${dayBand(scores.total)}`} aria-hidden="true" />}{grade(scores.total, isToday)}
               </motion.p>
             </AnimatePresence>
-            {(Object.keys(MAX) as Pillar[]).map((k) => (
+            {pillarsOf(scores).map((k) => (
               <motion.button key={k} className={`pl pl-${k}`} onClick={() => onJump(k)} {...tap}>
                 <span className="lbl"><i className={`dot seg-${k}`} />{tr(PILLAR_NAME[k])}</span>
-                <Bar pct={(scores[k] / MAX[k]) * 100} max={isMax(k, scores[k])} />
-                <span className="pts num">{fmt(scores[k])}/{MAX[k]}</span>
+                <Bar pct={(scores[k] / scores.max[k]) * 100} max={isMax(k, scores[k], scores.max[k])} />
+                <span className="pts num">{fmt(scores[k])}/{scores.max[k]}</span>
               </motion.button>
             ))}
           </div>
