@@ -1109,58 +1109,10 @@ html { scroll-padding-top: 76px; }
 .frow b { display: block; font-size: 14px; } .frow small { display: block; font-size: 12px; color: var(--muted); }
 .mp-val small { color: var(--muted); font-weight: 700; }
 
-/* background picker */
-.bggrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.bgopt { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 8px 11px; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); text-align: left; }
-.bgopt b { font-size: 14px; padding: 0 4px; } .bgopt small { font-size: 11.5px; color: var(--muted); padding: 0 4px; line-height: 1.25; }
-.bgopt:first-child { grid-column: 1 / -1; }
-.bgring { position: absolute; inset: -2px; border-radius: 20px; border: 2px solid var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
-.bgprev { position: relative; width: 100%; height: 74px; border-radius: 12px; overflow: hidden; margin-bottom: 6px; display: block; background: var(--bg); }
-.bgopt:first-child .bgprev { height: 46px; }
-.bgprev i { position: absolute; border-radius: 50%; filter: blur(10px); }
-.bgp-simple { background: linear-gradient(150deg, var(--sky1), var(--sky2)); }
-.bgp-aurora { background: linear-gradient(180deg, #050816, #0D1638); }
-.bgp-aurora i:nth-child(1) { left: -10%; top: 10%; width: 80%; height: 30%; background: #4FD1A0; animation: pv-a 6s ease-in-out infinite alternate; }
-.bgp-aurora i:nth-child(2) { left: 30%; top: 22%; width: 80%; height: 26%; background: #9D8BFF; animation: pv-a 7s ease-in-out infinite alternate-reverse; }
-.bgp-aurora i:nth-child(3) { left: 10%; top: 0%; width: 50%; height: 18%; background: #F2B84B; opacity: .6; animation: pv-a 5s ease-in-out infinite alternate; }
-.bgp-stars { background: radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1.5px 1.5px at 70% 20%, #fff, transparent), radial-gradient(1px 1px at 40% 70%, #fff, transparent), radial-gradient(1px 1px at 85% 60%, #fff, transparent), radial-gradient(1.5px 1.5px at 10% 80%, #fff, transparent), radial-gradient(1px 1px at 55% 45%, #fff, transparent), linear-gradient(180deg, #03050F, #1A1A48); }
-.bgp-stars i:nth-child(1) { width: 40%; height: 40%; left: 50%; top: 40%; background: #5A3FD6; opacity: .45; }
-.bgp-geometry { background: #0B0E22 repeating-conic-gradient(from 22.5deg, transparent 0 45deg, rgb(242 184 75 / .14) 45deg 46deg) 50% 50% / 34px 34px; }
-.bgp-geometry i:nth-child(1) { width: 50%; height: 70%; left: 25%; top: 15%; background: #F2B84B; opacity: .25; animation: pv-b 3s ease-in-out infinite alternate; }
-.bgp-nebula { background: #0A0820; }
-.bgp-nebula i:nth-child(1) { width: 70%; height: 90%; left: -10%; top: -20%; background: #9D8BFF; opacity: .7; animation: pv-a 8s ease-in-out infinite alternate; }
-.bgp-nebula i:nth-child(2) { width: 60%; height: 80%; left: 45%; top: 30%; background: #F2B84B; opacity: .5; animation: pv-a 9s ease-in-out infinite alternate-reverse; }
-.bgp-nebula i:nth-child(3) { width: 40%; height: 50%; left: 30%; top: 10%; background: #E0517A; opacity: .4; }
-@keyframes pv-a { to { transform: translate(14%, 8%) scale(1.15); } }
-@keyframes pv-b { to { opacity: .55; transform: scale(1.2); } }
 .accents { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .acc { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); font-size: 13px; font-weight: 700; }
 .acc i { width: 22px; height: 22px; border-radius: 50%; background: conic-gradient(var(--a) 0 50%, var(--ad) 50% 100%); box-shadow: inset 0 0 0 2px rgb(255 255 255 / .25); flex: none; }
 .acc.on { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-
-/* ---------- the GPU background ---------- */
-.bgfx { position: fixed; inset: 0; width: 100vw; height: 100lvh; z-index: -1; pointer-events: none; display: block; }
-html[data-bg] { background: var(--bg); }
-html[data-bg] body { background: transparent; }
-/* Glass: every surface lets the scene glow through. */
-html[data-bg] .card, html[data-bg] .bottomnav, html[data-bg] .iconbtn, html[data-bg] .syncchip, html[data-bg] .streak {
-  background: color-mix(in srgb, var(--surface) 56%, transparent);
-  backdrop-filter: blur(16px) saturate(1.6); -webkit-backdrop-filter: blur(16px) saturate(1.6);
-  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-html[data-bg] .card { box-shadow: inset 0 1px 0 rgb(255 255 255 / .08), 0 20px 50px -24px rgb(0 0 0 / .55); }
-html[data-bg] .hero {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--sky1) 38%, transparent), color-mix(in srgb, var(--sky2) 26%, transparent));
-  backdrop-filter: blur(10px) saturate(1.5); -webkit-backdrop-filter: blur(10px) saturate(1.5);
-  border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 30px 70px -30px rgb(0 0 0 / .7);
-}
-html[data-bg] .chk, html[data-bg] .pill, html[data-bg] .seg, html[data-bg] .disclose, html[data-bg] .nextup, html[data-bg] .frow, html[data-bg] .sgoal {
-  background: color-mix(in srgb, var(--raised) 55%, transparent);
-}
-html[data-bg] .chk.on { background: color-mix(in srgb, var(--accent) 20%, transparent); }
-html[data-bg] .mini { background: color-mix(in srgb, var(--bg) 55%, transparent); }
-html[data-bg] .foot { color: color-mix(in srgb, var(--ink) 70%, transparent); }
 
 /* ---------- polish, all looks ---------- */
 :root { --r-card: 22px; --hl: inset 0 1px 0 rgb(255 255 255 / .7); }
@@ -1171,23 +1123,13 @@ html:not([data-bg]) body {
     radial-gradient(80vw 60vh at 110% -10%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%),
     radial-gradient(70vw 50vh at -20% 30%, color-mix(in srgb, var(--gold) 7%, transparent), transparent 70%),
     var(--bg);
-  background-attachment: fixed;
 }
 .card { border-radius: var(--r-card); box-shadow: var(--hl), var(--shadow); position: relative; }
 .card { background-image: linear-gradient(180deg, color-mix(in srgb, var(--ink) 2.5%, transparent), transparent 120px); }
 .card.done { border-color: color-mix(in srgb, var(--gold) 70%, transparent); box-shadow: var(--hl), 0 0 0 1px color-mix(in srgb, var(--gold) 30%, transparent), 0 18px 44px -22px color-mix(in srgb, var(--gold) 55%, transparent); }
-.card.done::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
-  background: conic-gradient(from var(--spin, 0deg), transparent 0 70%, var(--gold) 85%, transparent 100%);
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  animation: spin 6s linear infinite; }
-@property --spin { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
-@keyframes spin { to { --spin: 360deg; } }
 .hero { border-radius: 28px; padding: 20px; }
-.ring::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; pointer-events: none;
-  background: conic-gradient(from var(--spin, 0deg), color-mix(in srgb, var(--seg-p) 35%, transparent), color-mix(in srgb, var(--seg-q) 35%, transparent), color-mix(in srgb, var(--seg-w) 30%, transparent), color-mix(in srgb, var(--seg-s) 35%, transparent), color-mix(in srgb, var(--seg-p) 35%, transparent));
-  filter: blur(18px); opacity: .55; animation: spin 14s linear infinite; }
+.ring::before { content: ""; position: absolute; inset: -10px; border-radius: 50%; pointer-events: none; background: radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%); }
 .ring svg { position: relative; }
-.ring .arc { filter: drop-shadow(0 0 5px color-mix(in srgb, currentColor 40%, transparent)); }
 .ring .arc.seg-p { color: var(--seg-p); } .ring .arc.seg-q { color: var(--seg-q); } .ring .arc.seg-w { color: var(--seg-w); } .ring .arc.seg-s { color: var(--seg-s); }
 .ring .val b { background: linear-gradient(180deg, var(--ink), color-mix(in srgb, var(--ink) 70%, var(--accent))); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .bar > div { background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 75%, #fff), var(--accent)); box-shadow: 0 0 10px -2px color-mix(in srgb, var(--accent) 60%, transparent); }
@@ -1207,13 +1149,11 @@ html:not([data-bg]) body {
 .switch.on { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 85%, #fff), var(--accent)); box-shadow: 0 0 14px -3px color-mix(in srgb, var(--accent) 80%, transparent); }
 .ch h2 { letter-spacing: -.02em; }
 .sheet { border-radius: 30px 30px 0 0; box-shadow: var(--hl), 0 -20px 60px rgb(0 0 0 / .35); }
-.sheet-backdrop { backdrop-filter: blur(6px) saturate(1.2); -webkit-backdrop-filter: blur(6px) saturate(1.2); }
 /* cards rise in, one after another */
 .view > .card, .view > section { animation: rise .55s cubic-bezier(.2, .8, .2, 1) both; }
 .view > :nth-child(2) { animation-delay: .04s; } .view > :nth-child(3) { animation-delay: .08s; } .view > :nth-child(4) { animation-delay: .12s; }
 .view > :nth-child(5) { animation-delay: .16s; } .view > :nth-child(6) { animation-delay: .2s; } .view > :nth-child(n+7) { animation-delay: .24s; }
 @keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.985); } }
-@media (hover: hover) { .card { transition: border-color .4s, transform .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; } .card:hover { transform: translateY(-2px); } }
-@media (prefers-reduced-motion: reduce) { .card.done::after, .ring::before { animation: none; } .view > * { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .view > * { animation: none !important; } }
 .pageinp { width: 110px !important; text-align: center; font-family: var(--f-display); font-weight: 800; font-size: 20px; }
 .stp b { display: inline-flex; align-items: baseline; justify-content: center; gap: 3px; }

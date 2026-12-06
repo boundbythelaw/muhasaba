@@ -8,18 +8,11 @@ import { goalPrefs, on, pagesFor, type Feature, type GoalPrefs, type HifzStep } 
 import { num, tr } from "@/lib/i18n";
 import { blankDay, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
-import type { BgKind, Look } from "@/lib/types";
+import type { Look } from "@/lib/types";
 import { ACCENTS, LOOK_DEFAULT } from "@/lib/look";
 import { BottomSheet } from "./Sheets";
 import { Segmented, tap } from "./ui";
 
-const BGS: { id: BgKind; name: string; sub: string }[] = [
-  { id: "simple", name: "Simple", sub: "Calm and light on battery" },
-  { id: "aurora", name: "Aurora", sub: "Northern lights that follow your finger" },
-  { id: "stars", name: "Night sky", sub: "Stars in depth, shooting stars" },
-  { id: "geometry", name: "Geometry", sub: "Eight-point stars that glow at your touch" },
-  { id: "nebula", name: "Nebula", sub: "Slow, deep clouds of colour" },
-];
 
 
 type Group = { title: string; items: { f: Feature; name: string; sub?: string; pts?: string }[] };
@@ -182,25 +175,6 @@ function LookPanel() {
   const set = (p: Partial<Look>) => setPrefs({ look: { ...look, ...p } });
   return (
     <div className="set-sec">
-      <h4>{tr("Background")}</h4>
-      <div className="bggrid">
-        {BGS.map((b) => (
-          <motion.button key={b.id} type="button" className={`bgopt ${look.bg === b.id ? "on" : ""}`} aria-pressed={look.bg === b.id}
-            onClick={() => { set({ bg: b.id }); haptic(12); }} {...tap}>
-            <span className={`bgprev bgp-${b.id}`} aria-hidden="true"><i /><i /><i /></span>
-            <b>{tr(b.name)}</b><small>{tr(b.sub)}</small>
-            {look.bg === b.id && <motion.span layoutId="bg-ring" className="bgring" transition={{ type: "spring", stiffness: 420, damping: 32 }} />}
-          </motion.button>
-        ))}
-      </div>
-      {look.bg !== "simple" && (
-        <>
-          <div className="lab">{tr("Graphics")}</div>
-          <Segmented ariaLabel={tr("Graphics")} value={look.quality} onSelect={(v) => { set({ quality: v }); haptic(8); }}
-            options={[{ value: "low", label: "Battery saver" }, { value: "auto", label: "Balanced" }, { value: "high", label: "Maximum", sub: "GPU", tone: "top" }]} />
-          <p className="note">{tr("Move your finger or tilt your phone: the background follows. Tap anywhere for a ripple. It pauses when the app is closed.")}</p>
-        </>
-      )}
       <h4>{tr("Colour")}</h4>
       <div className="accents">
         {ACCENTS.map((a) => (
@@ -222,7 +196,7 @@ export function SettingsSheet({ open, onClose, start = "goals" }: { open: boolea
       <div className="sheet-body settings-sheet">
         <h3>{tr("Make it yours")}</h3>
         <Segmented ariaLabel={tr("Settings")} value={tab} onSelect={(v) => { setTab(v); haptic(6); }}
-          options={[{ value: "goals", label: "Objectives" }, { value: "look", label: "Look" }]} />
+          options={[{ value: "goals", label: "Objectives" }, { value: "look", label: "Colour" }]} />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={tab} initial={{ opacity: 0, x: tab === "look" ? 24 : -24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: tab === "look" ? -24 : 24 }} transition={{ duration: 0.18 }}>
             {tab === "goals" ? <Objectives /> : <LookPanel />}
