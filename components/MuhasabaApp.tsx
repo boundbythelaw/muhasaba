@@ -7,6 +7,7 @@ import { StoreProvider, useStore } from "@/lib/store";
 import { useFeat } from "@/lib/useFeat";
 import Background from "./Background";
 import RamadanCard from "./Ramadan";
+import { RecapBanner } from "./Stories";
 import { BottomNav, FxLayer, Header, MiniScore } from "./Chrome";
 import { ConfirmHost, SealBanner, UnlockSheet } from "./Sheets";
 import { Welcome } from "./Profile";
@@ -97,6 +98,7 @@ function Shell() {
             <JournalView />
           ) : view === "today" ? (
             <>
+              <RecapBanner />
               <SalahCard />
               <RamadanCard />
               {(["hifz", "preview", "juz", "mulk", "tathbit"] as const).some(feat) && <QuranCard />}

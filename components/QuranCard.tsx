@@ -11,6 +11,7 @@ import { goalPrefs, on } from "@/lib/goals";
 import type { Difficulty, QuranLog } from "@/lib/types";
 import TimerBar from "./TimerBar";
 import { HifzTestRow } from "./HifzTest";
+import { useJuzStory } from "./Stories";
 import { CardShell, CheckRow, Pill, Segmented, tap } from "./ui";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { murajaaPlan, rangeOf } from "@/lib/murajaa";
@@ -52,10 +53,17 @@ export default function QuranCard() {
   // After pages are logged today: how did each new page feel, and (first time) music the day before?
   const [ask, setAsk] = useState<null | "music" | "pages">(null);
   const prevMem = useRef(q.mem);
+  const juzStory = useJuzStory();
   useEffect(() => {
-    const grew = q.mem > prevMem.current;
+    const was = prevMem.current;
+    const grew = q.mem > was;
     prevMem.current = q.mem;
     if (!grew || cur !== todayKey()) return;
+    // A juz finished with these pages: celebrate it full-screen.
+    for (let j = 1; j <= 30; j++) {
+      const end = juzRange(j)[1];
+      if (po.done + was < end && po.done + q.mem >= end) { setTimeout(() => juzStory.show(j, po.done + q.mem), 400); return; }
+    }
     const unrated = pageDiffs(q).some((x) => !x);
     if (q.music == null && feat("music")) setTimeout(() => setAsk("music"), 700);
     else if (unrated) setTimeout(() => setAsk("pages"), 700);
@@ -72,6 +80,7 @@ export default function QuranCard() {
   const feel = pageDiffs(q);
 
   return (
+    <>{juzStory.host}
     <CardShell id="sec-q" title={tr("Qur'an")} ar="القرآن" value={scores.q} max={scores.max.q || 30} done={scores.max.q > 0 && scores.q >= scores.max.q - 0.01} summary={tr("Pages {a}–{b} memorised, juz read, Al-Mulk twice", { a: po.from, b: po.to })}>
 
       {feat("hifz") && <>
@@ -208,6 +217,7 @@ export default function QuranCard() {
       </p>
       </Disclose>
     </CardShell>
+    </>
   );
 }
 
