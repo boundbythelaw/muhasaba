@@ -1355,3 +1355,6 @@ html:not([data-bg]) body {
 .linkbtn.danger { color: var(--warn); }
 .acc-del { padding: 12px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--warn) 40%, var(--line)); font-size: 13.5px; } .acc-del p { margin: 0 0 8px; }
 .privacy { max-width: 640px; margin: 0 auto; padding: 32px 20px 60px; line-height: 1.6; } .privacy h1 { font-family: var(--f-display); } .privacy a { color: var(--accent); }
+.drive-cta { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(120deg, var(--accent-soft), var(--raised)); }
+.drive-cta small { color: var(--muted); font-size: 12.5px; } .drive-cta .btn { margin-top: 4px; }
+.drive-on { display: flex; flex-direction: column; gap: 6px; } .drive-on a.btn { text-decoration: none; }

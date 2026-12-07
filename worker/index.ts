@@ -10,7 +10,9 @@
 interface D1Result<T> { results: T[] }
 interface D1Stmt { bind(...v: unknown[]): D1Stmt; first<T = Record<string, unknown>>(): Promise<T | null>; all<T = Record<string, unknown>>(): Promise<D1Result<T>>; run(): Promise<unknown> }
 interface D1 { prepare(sql: string): D1Stmt; batch(s: D1Stmt[]): Promise<unknown[]>; exec(sql: string): Promise<unknown> }
-interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; DB: D1; GOOGLE_CLIENT_ID: string }
+interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; DB: D1; GOOGLE_CLIENT_ID: string; GOOGLE_CLIENT_SECRET?: string }
+
+import { DRIVE_SCOPE, driveStatus, exchangeCode, GS_SCHEMA, handleGs, seal } from "./gs";
 
 const COOKIE = "mh_s";
 const YEAR = 365 * 24 * 3600;
@@ -23,7 +25,7 @@ CREATE INDEX IF NOT EXISTS days_srv ON days (user, srv);
 CREATE TABLE IF NOT EXISTS meta (user TEXT NOT NULL, key TEXT NOT NULL, json TEXT NOT NULL, u INTEGER NOT NULL, size INTEGER NOT NULL, srv INTEGER NOT NULL, dev TEXT, PRIMARY KEY (user, key));
 `;
 let ready: Promise<unknown> | null = null;
-const ensure = (env: Env) => (ready ??= env.DB.exec(SCHEMA.trim()).catch((e) => { ready = null; throw e; }));
+const ensure = (env: Env) => (ready ??= env.DB.exec((SCHEMA + GS_SCHEMA).trim().split("\n").filter(Boolean).join("\n")).catch((e) => { ready = null; throw e; }));
 
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store", ...headers } });
@@ -138,8 +140,9 @@ async function sync(env: Env, user: string, body: SyncIn) {
 async function api(req: Request, env: Env, path: string): Promise<Response> {
   await ensure(env);
   const method = req.method;
-  // Writes need our own header: a form or image on another site can't send it.
-  if (method !== "GET" && req.headers.get("x-muhasaba") !== "1") return json({ ok: false, error: "forbidden" }, 403);
+  // Writes need our own header: a form or image on another site can't send it. /api/gs takes the Apps Script
+  // style plain-text request instead; the session cookie is SameSite=Lax, so other sites can't send it there either.
+  if (method !== "GET" && path !== "/api/gs" && req.headers.get("x-muhasaba") !== "1") return json({ ok: false, error: "forbidden" }, 403);
 
   if (path === "/api/config") return json({ ok: true, clientId: env.GOOGLE_CLIENT_ID || "" });
 
@@ -168,6 +171,46 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   }
   if (!user) return json({ ok: false, error: "signed out" }, 401);
 
+  const origin = new URL(req.url).origin;
+  const redirect = `${origin}/api/auth/drive/callback`;
+  if (path === "/api/auth/drive/start") {
+    if (!env.GOOGLE_CLIENT_SECRET) return Response.redirect(`${origin}/?drive=error&why=setup`, 302);
+    const raw = new Uint8Array(24);
+    crypto.getRandomValues(raw);
+    const state = hex(raw.buffer);
+    await env.DB.prepare("INSERT INTO oauth_states (state, user, created) VALUES (?, ?, ?)").bind(state, user.id, Date.now()).run();
+    const q = new URLSearchParams({ client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirect, response_type: "code", scope: `openid email ${DRIVE_SCOPE}`,
+      access_type: "offline", prompt: "consent", include_granted_scopes: "true", state, login_hint: user.email || "" });
+    return Response.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${q}`, 302);
+  }
+  if (path === "/api/auth/drive/callback") {
+    const u = new URL(req.url);
+    const st = await env.DB.prepare("SELECT user, created FROM oauth_states WHERE state = ?").bind(u.searchParams.get("state") || "").first<{ user: string; created: number }>();
+    await env.DB.prepare("DELETE FROM oauth_states WHERE state = ? OR created < ?").bind(u.searchParams.get("state") || "", Date.now() - 3600_000).run();
+    if (!st || st.user !== user.id) return Response.redirect(`${origin}/?drive=error&why=state`, 302);
+    const code = u.searchParams.get("code");
+    if (!code) return Response.redirect(`${origin}/?drive=error&why=${encodeURIComponent(u.searchParams.get("error") || "denied")}`, 302);
+    try {
+      const t = await exchangeCode(env, code, redirect);
+      if (!(t.scope || "").includes(DRIVE_SCOPE)) return Response.redirect(`${origin}/?drive=error&why=scope`, 302);
+      if (!t.refresh_token) return Response.redirect(`${origin}/?drive=error&why=refresh`, 302);
+      await env.DB.prepare("INSERT INTO google (user, refresh, access, access_exp, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user) DO UPDATE SET refresh = excluded.refresh, access = excluded.access, access_exp = excluded.access_exp")
+        .bind(user.id, await seal(env, t.refresh_token), t.access_token, Date.now() + (t.expires_in ?? 3600) * 1000, Date.now()).run();
+    } catch (e) {
+      return Response.redirect(`${origin}/?drive=error&why=${encodeURIComponent((e as Error).message.slice(0, 80))}`, 302);
+    }
+    return Response.redirect(`${origin}/?drive=ok`, 302);
+  }
+  if (path === "/api/drive/status") return json({ ok: true, ...(await driveStatus(env, user.id)) });
+  if (path === "/api/drive" && method === "DELETE") {
+    await env.DB.prepare("DELETE FROM google WHERE user = ?").bind(user.id).run();
+    return json({ ok: true });
+  }
+  if (path === "/api/gs" && method === "POST") {
+    let body: Record<string, unknown>;
+    try { body = JSON.parse(await req.text()); } catch { return json({ ok: false, error: "Bad request" }); }
+    try { return json(await handleGs(env, user.id, body)); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }); }
+  }
   if (path === "/api/sync" && method === "POST") {
     const body = (await req.json().catch(() => null)) as SyncIn | null;
     if (!body) return json({ ok: false, error: "bad request" }, 400);
@@ -178,6 +221,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
       env.DB.prepare("DELETE FROM days WHERE user = ?").bind(user.id),
       env.DB.prepare("DELETE FROM meta WHERE user = ?").bind(user.id),
       env.DB.prepare("DELETE FROM sessions WHERE user = ?").bind(user.id),
+      env.DB.prepare("DELETE FROM google WHERE user = ?").bind(user.id),
+      env.DB.prepare("DELETE FROM gdocs WHERE user = ?").bind(user.id),
+      env.DB.prepare("DELETE FROM gmonths WHERE user = ?").bind(user.id),
       env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id),
     ]);
     return json({ ok: true }, 200, { "set-cookie": `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0` });

@@ -6,6 +6,7 @@ import { haptic, toast } from "@/lib/fx";
 import { getLang, tr } from "@/lib/i18n";
 import { normalizeDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { isScriptUrl } from "@/lib/sheetSync";
 import { tap } from "./ui";
 
 /* ---------- Google Identity Services ---------- */
@@ -148,6 +149,62 @@ export function GoogleButton({ onDone }: { onDone?: () => void }) {
   );
 }
 
+/* ---------- your own Sheet + Docs in your Drive ---------- */
+
+const CLOUD_URL = "/api/gs";
+interface DriveSt { connected: boolean; sheet?: string; folder?: string }
+const WHY: Record<string, string> = { setup: "The server isn't fully set up for this yet.", access_denied: "You didn't allow it, so nothing was created.", scope: "Tick the Google Drive box on Google's screen to allow it.", refresh: "Google didn't give lasting access. Try again." };
+
+function DriveSection() {
+  const { sheet, connectSheet, disconnectSheet } = useStore();
+  const [st, setSt] = useState<DriveSt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const own = isScriptUrl(sheet.url);
+  const refresh = useCallback(() => api<DriveSt>("/api/drive/status").then((r) => r.ok && setSt(r)), []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  // Back from Google's permission screen.
+  useEffect(() => {
+    const q = new URLSearchParams(location.search);
+    const d = q.get("drive");
+    if (!d) return;
+    history.replaceState(null, "", location.pathname);
+    if (d === "ok") {
+      setBusy(true);
+      void connectSheet(CLOUD_URL).then((r) => {
+        setBusy(false);
+        void refresh();
+        toast(r.ok ? tr("Your Muhasaba Sheet is ready in your Google Drive. Your days are being written to it.") : tr("Couldn't create it: {e}", { e: String(r.error) }));
+      });
+    } else {
+      const why = q.get("why") || "";
+      toast(tr(WHY[why] ?? "Google Drive wasn't connected: {e}", { e: why }));
+    }
+  }, [connectSheet, refresh]);
+  // Connected on another device: use it here too.
+  useEffect(() => {
+    if (st?.connected && !own && sheet.url !== CLOUD_URL) void connectSheet(CLOUD_URL);
+  }, [st?.connected, own, sheet.url, connectSheet]);
+
+  if (own) return <p className="note">{tr("Your own Apps Script sheet is connected, so your Sheet, Docs and emails keep running from there.")}</p>;
+  if (!st) return null;
+  if (!st.connected) return (
+    <div className="drive-cta">
+      <b>{tr("Your own Sheet and journal, in your Google Drive")}</b>
+      <small>{tr("Muhasaba creates a “Muhasaba” folder with your Sheet (every day as a row), a journal Doc per month (a tab per day), and your photos and videos. It can only see the files it creates, nothing else in your Drive.")}</small>
+      <motion.button className="btn" disabled={busy} {...tap} onClick={() => { location.href = "/api/auth/drive/start"; }}>{tr("Create my Sheet in Google Drive")}</motion.button>
+    </div>
+  );
+  return (
+    <div className="drive-on">
+      <div className="row">
+        {st.sheet && <a className="btn ghost" href={st.sheet} target="_blank" rel="noreferrer">📊 {tr("Open my Sheet")}</a>}
+        {st.folder && <a className="btn ghost" href={st.folder} target="_blank" rel="noreferrer">📁 {tr("Drive folder")}</a>}
+      </div>
+      <button className="linkbtn" onClick={async () => { await api("/api/drive", {}, "DELETE"); disconnectSheet(); void refresh(); toast(tr("Disconnected. Your files stay in your Drive.")); }}>{tr("Disconnect Google Drive")}</button>
+    </div>
+  );
+}
+
 /* ---------- Record tab card ---------- */
 
 export function AccountCard() {
@@ -174,6 +231,7 @@ export function AccountCard() {
           <div className={`acc-st ${status}`}>
             <i />{status === "syncing" ? tr("Syncing…") : status === "error" ? tr("Sync failed: {e}", { e: acc.error }) : status === "offline" ? tr("Offline: will sync when you're back") : ago ? tr("Synced at {t}", { t: ago }) : tr("Ready")}
           </div>
+          <DriveSection />
           <div className="row">
             <motion.button className="btn ghost" {...tap} onClick={() => { acc.syncNow(); haptic(8); }}>{tr("Sync now")}</motion.button>
             <motion.button className="btn ghost" {...tap} onClick={() => void acc.signOut()}>{tr("Sign out")}</motion.button>
