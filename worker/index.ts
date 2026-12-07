@@ -144,7 +144,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
   // style plain-text request instead; the session cookie is SameSite=Lax, so other sites can't send it there either.
   if (method !== "GET" && path !== "/api/gs" && req.headers.get("x-muhasaba") !== "1") return json({ ok: false, error: "forbidden" }, 403);
 
-  if (path === "/api/config") return json({ ok: true, clientId: env.GOOGLE_CLIENT_ID || "" });
+  if (path === "/api/config") return json({ ok: true, clientId: env.GOOGLE_CLIENT_ID || "", driveReady: !!env.GOOGLE_CLIENT_SECRET });
 
   if (path === "/api/auth/google" && method === "POST") {
     const { credential } = (await req.json().catch(() => ({}))) as { credential?: string };
