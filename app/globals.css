@@ -1332,3 +1332,15 @@ html:not([data-bg]) body {
 .qa-q { align-self: flex-end; max-width: 85%; padding: 9px 12px; border-radius: 16px 16px 4px 16px; background: var(--accent); color: var(--accent-ink); font-size: 14px; font-weight: 600; }
 .qa-a { max-width: 95%; padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: var(--raised); border: 1px solid var(--line); font-size: 14px; line-height: 1.5; }
 .qa-a p { margin: 0 0 8px; } .qa-a p:last-child { margin: 0; } .qa-a ul { margin: 0 0 8px; padding-left: 18px; }
+
+/* ===================== v22 · Mushaf font, custom test pages ===================== */
+@font-face { font-family: "QPC Hafs"; src: url("/fonts/UthmanicHafs.woff2") format("woff2"); font-display: swap; }
+.ht-cue, .ht-ans, .td-ar { font-family: "QPC Hafs", var(--f-arabic); font-size: 30px; line-height: 2.05; word-spacing: 2px; }
+.td-ar { font-size: 26px; }
+.ht-cue, .ht-ans { background: color-mix(in srgb, #FFF8E7 92%, var(--surface)); color: #1A1A1A; border-color: #E9DDBD; }
+.ht-ans { background: color-mix(in srgb, #EAF7EE 90%, var(--surface)); border-color: #B9DFC6; }
+.ht-meta span:last-child { font-family: "QPC Hafs", var(--f-arabic); font-size: 18px; }
+.ht-opt.wide { grid-column: 1 / -1; }
+.ht-custom { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+.ht-custom .inp { text-align: center; font-size: 20px; font-weight: 700; letter-spacing: .02em; }
+.ht-quick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }

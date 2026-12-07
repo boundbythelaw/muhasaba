@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { PILLAR_NAME, PRAYERS, type Pillar } from "@/lib/constants";
 import { goalsOf } from "@/lib/goals";
 import RecapsCard from "./Stories";
-import { AskCard, PartnerCard } from "./Connect";
+import { AskCard } from "./Connect";
 import { addDays, birthday, keyOf, parseKey, shortDate, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
 import { dayBand, fmt, pagesBefore, scoreDay } from "@/lib/scoring";
@@ -171,7 +171,6 @@ export default function RecordView() {
 
       <SheetCard />
       <CalendarCard />
-      <PartnerCard />
 
       <section className="card">
         <div className="ch"><h2>{tr("Ḥifẓ settings")}</h2></div>

@@ -173,12 +173,10 @@ function doPost(e) {
     try { return json(Object.assign({ ok: true }, askDays(body.ask))); }
     catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
   }
-  // Settings for the heads-up emails and the partner: just stored.
-  if (body.special || body.partner) {
+  // The coming Sunnah days, for the heads-up emails: just stored.
+  if (body.special) {
     try {
-      if (body.special) saveSpecial(body.special);
-      if (body.partner) savePartner(body.partner);
-      if (body.partnerTest) return json(Object.assign({ ok: true }, partnerMail(true)));
+      saveSpecial(body.special);
       return json({ ok: true });
     } catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
   }
@@ -1346,7 +1344,6 @@ function onOpen() {
     .addSeparator()
     .addItem("Refresh Insights now", "buildInsights")
     .addItem("Build the Year sheet now", "buildYear")
-    .addItem("Partner: send this week's summary now", "partnerMailMenu")
     .addItem("Sunnah days: what's coming", "specialStatusMenu")
     .addItem("Write this week's letter now", "weeklyLetterMenu")
     .addItem("Send me a test reminder email", "testReminder")
@@ -2096,10 +2093,6 @@ function tick() {
     p.setProperty("LETTER_DAY", dayK);
     try { weeklyLetter(dayK); } catch (err) { console.error("Weekly letter failed", err); }
   }
-  if (dow === "7" && hour >= LETTER_HOUR && p.getProperty("PARTNER_DAY") !== dayK) {
-    p.setProperty("PARTNER_DAY", dayK);
-    try { partnerMail(false); } catch (err) { console.error("Partner email failed", err); }
-  }
   if (hour >= SPECIAL_HOUR && p.getProperty("SPECIAL_DAY") !== dayK) {
     p.setProperty("SPECIAL_DAY", dayK);
     try { specialMail(shiftKey(dayK, 1)); } catch (err) { console.error("Sunnah heads-up failed", err); }
@@ -2844,7 +2837,7 @@ function lastMonthReviewMenu() {
 }
 
 
-/* ================================================================== v20 · Sunnah heads-up, partner, Ask, Year */
+/* ================================================================== v20 · Sunnah heads-up, Ask, Year */
 
 const SPECIAL_HOUR = 19;
 const mailShell = (inner, foot) => `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1B1F4B;line-height:1.55;max-width:560px">${inner}${foot ? `<p style="color:#8A86A6;font-size:12px;margin-top:24px">${foot}</p>` : ""}</div>`;
@@ -2857,7 +2850,9 @@ function saveSpecial(sp) {
     k: String(d.k || ""), id: String(d.id || ""), title: String(d.title || "").slice(0, 80), sub: String(d.sub || "").slice(0, 240),
     src: String(d.src || "").slice(0, 40), fast: d.fast === "sunnah" ? "sunnah" : d.fast === "forbidden" ? "forbidden" : null, icon: String(d.icon || "").slice(0, 4),
   })).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.k));
-  PropertiesService.getScriptProperties().setProperty("SPECIAL", JSON.stringify(days));
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty("SPECIAL", JSON.stringify(days));
+  props.deleteProperty("PARTNER"); // the partner email was removed
 }
 function specialDays() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("SPECIAL") || "[]"); } catch (e) { return []; }
@@ -2886,64 +2881,6 @@ function specialMail(tomorrowK) {
 function specialStatusMenu() {
   const list = specialDays();
   SpreadsheetApp.getUi().alert(list.length ? list.map((d) => `${d.k}  ${d.icon} ${d.title}`).join("\n") : "Nothing yet: open the app once so it sends the coming Sunnah days.");
-}
-
-/** Accountability partner: their name/email and what they may see. */
-function savePartner(pt) {
-  const share = (Array.isArray(pt.share) ? pt.share : []).filter((x) => ["score", "salah", "quran", "body"].indexOf(x) >= 0);
-  const clean = { on: !!pt.on, name: String(pt.name || "").slice(0, 60), email: String(pt.email || "").trim().slice(0, 120), share: share, me: String(pt.me || "").slice(0, 60), lang: pt.lang === "fr" ? "fr" : "en" };
-  if (clean.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.email)) throw new Error("That email doesn't look right.");
-  PropertiesService.getScriptProperties().setProperty("PARTNER", JSON.stringify(clean));
-}
-function partnerMailMenu() {
-  const r = partnerMail(true);
-  SpreadsheetApp.getUi().alert(r.sent ? `Sent to ${r.to}.` : r.reason);
-}
-/** Sunday evening: a short summary of your week for your partner (only what you chose to share; never the journal). */
-function partnerMail(force) {
-  let pt = {};
-  try { pt = JSON.parse(PropertiesService.getScriptProperties().getProperty("PARTNER") || "{}"); } catch (e) { /* none */ }
-  if (!pt.email) return { sent: false, reason: "No partner email set in the app yet." };
-  if (!pt.on && !force) return { sent: false, reason: "Weekly partner email is off." };
-  const ctx = appCtx();
-  const fr = pt.lang === "fr";
-  const T = (en, f) => (fr ? f : en);
-  const tz = ctx.tz;
-  const endK = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
-  const startK = shiftKey(endK, -6);
-  const all = readDays();
-  const days = all.filter((d) => d.key >= startK && d.key <= endK);
-  const prev = all.filter((d) => d.key >= shiftKey(startK, -7) && d.key < startK);
-  const me = pt.me || ctx.name || T("Your friend", "Votre ami");
-  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
-  const sc = avg(days.map((d) => d.score)), psc = avg(prev.map((d) => d.score));
-  const green = days.filter((d) => d.score >= 90).length;
-  let prayers = 0, mosque = 0;
-  days.forEach((d) => PR.forEach((k) => { const v = String(d[k] || ""); if (v && v !== PRAYER_LABELS[3]) { prayers++; if (v === PRAYER_LABELS[0] || v === PRAYER_LABELS[1]) mosque++; } }));
-  const pages = days.reduce((n, d) => n + (d.pages || 0), 0);
-  const steps = days.reduce((n, d) => n + (d.steps || 0), 0);
-  const hours = days.reduce((n, d) => n + (d.hours || 0), 0);
-  const tile = (big, label) => `<td style="padding:12px;background:#F4F2FB;border-radius:12px;text-align:center;width:50%"><div style="font-size:26px;font-weight:bold;color:#5A3FD6">${big}</div><div style="font-size:12px;color:#6B6890">${label}</div></td>`;
-  const tiles = [];
-  if (pt.share.indexOf("score") >= 0) tiles.push(tile(`${Math.round(sc)}/100`, T(`average score${prev.length ? ` (${sc >= psc ? "▲" : "▼"} ${Math.abs(Math.round(sc - psc))})` : ""}`, `score moyen${prev.length ? ` (${sc >= psc ? "▲" : "▼"} ${Math.abs(Math.round(sc - psc))})` : ""}`)), tile(green, T("green days (90+)", "jours verts (90+)")));
-  if (pt.share.indexOf("salah") >= 0) tiles.push(tile(prayers ? Math.round((mosque / prayers) * 100) + "%" : "–", T("prayers at the mosque", "prières à la mosquée")));
-  if (pt.share.indexOf("quran") >= 0) tiles.push(tile(pages, T("pages memorised", "pages mémorisées")));
-  if (pt.share.indexOf("body") >= 0) tiles.push(tile(Math.round(steps / 1000) + "k", T("steps", "pas")), tile(Math.round(hours) + "h", T("productive", "productives")));
-  const rows = [];
-  for (let i = 0; i < tiles.length; i += 2) rows.push(`<tr>${tiles[i]}${tiles[i + 1] || "<td></td>"}</tr>`);
-  const bars = Array.from({ length: 7 }, (_, i) => {
-    const k = shiftKey(startK, i), d = days.find((x) => x.key === k);
-    const v = d ? d.score : 0, c = !d ? "#E4E2EE" : v >= 90 ? "#22A06B" : v >= 70 ? "#E8B21C" : v >= 50 ? "#E5533D" : "#3A3D5C";
-    return `<td style="vertical-align:bottom;text-align:center;padding:0 3px"><div style="height:${Math.max(4, v * 0.8)}px;background:${c};border-radius:4px"></div><div style="font-size:11px;color:#8A86A6">${(fr ? WD_FR : WD_EN)[keyParts(k).wd].slice(0, 2)}</div></td>`;
-  }).join("");
-  const html = mailShell(`<p>As-salāmu ʿalaykum${pt.name ? " " + esc(pt.name) : ""},</p>
-    <p>${T(`<b>${esc(me)}</b> chose you as their accountability partner on Muhasaba. Here is their week:`, `<b>${esc(me)}</b> vous a choisi comme partenaire de redevabilité sur Muhasaba. Voici sa semaine :`)}</p>
-    ${pt.share.indexOf("score") >= 0 ? `<table style="width:100%;height:100px;border-collapse:collapse;margin:8px 0 14px"><tr style="height:90px">${bars}</tr></table>` : ""}
-    <table style="width:100%;border-collapse:separate;border-spacing:8px">${rows.join("")}</table>
-    <p>${T(`Reply to this email to encourage ${esc(me)}, or ask them about their week. A sincere duʿāʾ for them goes a long way: the angel says "and for you the same" (Muslim 2733).`, `Répondez à cet email pour encourager ${esc(me)}, ou demandez-lui comment s'est passée sa semaine. Une duʿāʾ sincère pour lui compte beaucoup : l'ange dit « et pour toi de même » (Muslim 2733).`)}</p>`,
-    T(`${esc(me)} decides what is shared and can stop these emails at any time. Days logged this week: ${days.length}.`, `${esc(me)} choisit ce qui est partagé et peut arrêter ces emails à tout moment. Jours notés cette semaine : ${days.length}.`));
-  MailApp.sendEmail({ to: pt.email, replyTo: Session.getEffectiveUser().getEmail(), name: `${me} · Muhasaba`, subject: T(`${me}'s week on Muhasaba`, `La semaine de ${me} sur Muhasaba`), htmlBody: html });
-  return { sent: true, to: pt.email };
 }
 
 /** "Ask your days": the AI answers a question from your last ~120 days (never the self-control columns). */

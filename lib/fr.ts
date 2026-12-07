@@ -952,4 +952,9 @@ export const FR: Record<string, string> = {
   "When do I memorise best?": "Quand est-ce que je mémorise le mieux ?",
   "How is my Subh at the mosque going?": "Comment va mon Sobh à la mosquée ?",
   "Compare this month with last month": "Compare ce mois-ci avec le mois dernier",
+  "Choose pages": "Choisir les pages",
+  "e.g. 1-3, 10, 15-20": "ex. 1-3, 10, 15-20",
+  "Pages {p}": "Pages {p}",
+  "Type pages or ranges, separated by commas.": "Tapez des pages ou des plages, séparées par des virgules.",
+  "{n} of these are after the page you've reached.": "{n} de ces pages sont après celle que vous avez atteinte.",
 };

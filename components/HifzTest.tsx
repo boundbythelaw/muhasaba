@@ -4,13 +4,13 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { addDays, todayKey } from "@/lib/dates";
 import { burst, haptic, useBackClose } from "@/lib/fx";
-import { cueOf, loadTests, pageAyahs, saveGrade, saveSession, strength, weakPages, type Ayah, type Grade } from "@/lib/hifzTest";
+import { cueOf, loadTests, pageAyahs, pagesLabel, parsePages, saveGrade, saveSession, strength, weakPages, type Ayah, type Grade } from "@/lib/hifzTest";
 import { num, tr } from "@/lib/i18n";
 import { juzOf, juzRange, pagesBefore } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
 import { Segmented, tap } from "./ui";
 
-type Source = "today" | "week" | "juz" | "all" | "weak";
+type Source = "today" | "week" | "juz" | "all" | "weak" | "custom";
 interface Q { page: number; cue: Ayah; next: Ayah }
 
 /** Pages for each choice. */
@@ -32,12 +32,13 @@ function usePageSets() {
 }
 
 async function makeQuestion(pages: number[], done: number, avoid: Set<string>): Promise<Q | null> {
+  const inSet = new Set(pages);
   for (let tries = 0; tries < 8; tries++) {
     const page = pages[Math.floor(Math.random() * pages.length)];
     const ay = await pageAyahs(page);
     let pool = ay.slice(0, -1).map((cue, i) => ({ cue, next: ay[i + 1] }));
     // The page's last ayah can be a cue when the next page is memorised too.
-    if (page + 1 <= done) {
+    if (inSet.has(page + 1) || page + 1 <= done) {
       try { const nx = await pageAyahs(page + 1); if (nx[0] && ay.length) pool.push({ cue: ay[ay.length - 1], next: nx[0] }); } catch { /* offline */ }
     }
     pool = pool.filter((x) => x.next.s === x.cue.s && !avoid.has(`${x.cue.n}`));
@@ -53,6 +54,9 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
   useBackClose(open, onClose);
   const sets = usePageSets();
   const [src, setSrc] = useState<Source>("week");
+  const [custom, setCustom] = useState("");
+  useEffect(() => { try { setCustom(localStorage.getItem("muhasaba-htest-pages") || ""); } catch { /* ignore */ } }, []);
+  const customPages = useMemo(() => parsePages(custom), [custom]);
   const [count, setCount] = useState(10);
   const [phase, setPhase] = useState<"setup" | "q" | "end">("setup");
   const [q, setQ] = useState<Q | null>(null);
@@ -64,12 +68,16 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
   useEffect(() => setHost(document.body), []);
   useEffect(() => { if (open) { setPhase("setup"); setResults([]); setErr(""); } }, [open]);
 
-  const pages = sets[src];
+  const pages = src === "custom" ? customPages : sets[src];
   const next = async (done: { q: Q; g: Grade }[]) => {
     setBusy(true); setErr(""); setShown(false);
     try {
       const nq = await makeQuestion(pages, sets.done, new Set(done.map((r) => `${r.q.cue.n}`)));
-      if (!nq) { setErr(tr("Couldn't find a question in these pages.")); setPhase(done.length ? "end" : "setup"); }
+      if (!nq && done.length) {
+        // Every ayah of these pages has been asked: finish here.
+        saveSession(todayKey(), done.length, Math.round((done.reduce((a, r) => a + r.g, 0) / (done.length * 2)) * 100));
+        setPhase("end");
+      } else if (!nq) { setErr(tr("Couldn't find a question in these pages.")); setPhase("setup"); }
       else { setQ(nq); setPhase("q"); }
     } catch {
       setErr(tr("The Mushaf text needs internet the first time each page is used."));
@@ -100,6 +108,8 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
     { value: "all", label: "Everything", sub: `${sets.all.length} p.` },
   ];
   if (sets.weak.length) SOURCES.push({ value: "weak", label: "Weak pages", sub: `${sets.weak.length} p.` });
+  SOURCES.push({ value: "custom", label: "Choose pages", sub: customPages.length ? `${customPages.length} p.` : "1–3, 10…" });
+  const notYet = src === "custom" ? customPages.filter((p) => p > sets.done).length : 0;
 
   if (!host) return null;
   return createPortal(
@@ -119,11 +129,24 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
               <div className="lab">{tr("Which pages?")}</div>
               <div className="ht-src">
                 {SOURCES.map((s) => (
-                  <motion.button key={s.value} className={`ht-opt ${src === s.value ? "on" : ""}`} onClick={() => { setSrc(s.value); haptic(6); }} disabled={!sets[s.value].length} {...tap}>
+                  <motion.button key={s.value} className={`ht-opt ${src === s.value ? "on" : ""} ${s.value === "custom" ? "wide" : ""}`} onClick={() => { setSrc(s.value); haptic(6); }} disabled={s.value !== "custom" && !sets[s.value as Exclude<Source, "custom">].length} {...tap}>
                     <b>{tr(s.label)}</b><small>{s.sub}</small>
                   </motion.button>
                 ))}
               </div>
+              {src === "custom" && (
+                <motion.div className="ht-custom" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}>
+                  <input className="inp big" inputMode="numeric" autoFocus value={custom} placeholder={tr("e.g. 1-3, 10, 15-20")}
+                    onChange={(e) => { setCustom(e.target.value); try { localStorage.setItem("muhasaba-htest-pages", e.target.value); } catch { /* ignore */ } }} />
+                  <div className="ht-quick">
+                    {[[1, 3], [1, 21], [Math.max(1, sets.done - 9), sets.done]].filter(([a, b]) => b >= a && b > 0).map(([a, b]) => (
+                      <button key={`${a}-${b}`} className="pill" onClick={() => setCustom(`${a}-${b}`)}>{a === b ? `${a}` : `${a}–${b}`}</button>
+                    ))}
+                  </div>
+                  <p className="note">{customPages.length ? tr("Pages {p}", { p: pagesLabel(customPages) }) : tr("Type pages or ranges, separated by commas.")}
+                    {notYet > 0 && <><br />{tr("{n} of these are after the page you've reached.", { n: notYet })}</>}</p>
+                </motion.div>
+              )}
               <div className="lab">{tr("Questions")}</div>
               <Segmented ariaLabel={tr("Questions")} value={count} onSelect={(v) => setCount(v)} options={[{ value: 5, label: "5" }, { value: 10, label: "10" }, { value: 20, label: "20" }]} />
               {err && <p className="ht-err">{err}</p>}

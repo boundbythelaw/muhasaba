@@ -2,24 +2,61 @@
 
 export interface Ayah { n: number; s: number; sName: string; a: number; text: string }
 
-const PAGE_KEY = (p: number) => `muhasaba-qp-${p}`;
+const PAGE_KEY = (p: number) => `muhasaba-qpc-${p}`;
 
-/** Ayahs that start on a page of the Madinah Mushaf (Uthmani text from alquran.cloud). */
+/** Arabic sūrah names (fetched once from quran.com, then kept). */
+async function surahNames(): Promise<string[]> {
+  try { const c = localStorage.getItem("muhasaba-surahs"); if (c) return JSON.parse(c); } catch { /* ignore */ }
+  const j = await fetch("https://api.quran.com/api/v4/chapters?language=ar").then((r) => r.json());
+  const names: string[] = [];
+  for (const c of j.chapters ?? []) names[c.id] = c.name_arabic;
+  try { localStorage.setItem("muhasaba-surahs", JSON.stringify(names)); } catch { /* ignore */ }
+  return names;
+}
+
+/**
+ * Ayahs that start on a page of the Madinah Mushaf, in the King Fahd Complex (QPC) Hafs text — the text made
+ * for the Uthmanic Hafs font, ending with the ayah number that the font draws as the Mushaf's ornament.
+ */
 export async function pageAyahs(p: number): Promise<Ayah[]> {
   try {
     const c = localStorage.getItem(PAGE_KEY(p));
     if (c) return JSON.parse(c);
   } catch { /* ignore */ }
-  const r = await fetch(`https://api.alquran.cloud/v1/page/${p}/quran-uthmani`);
+  const [r, names] = await Promise.all([fetch(`https://api.quran.com/api/v4/verses/by_page/${p}?fields=text_qpc_hafs&per_page=50`), surahNames()]);
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   const j = await r.json();
-  const out: Ayah[] = j.data.ayahs.map((x: { number: number; text: string; numberInSurah: number; surah: { number: number; name: string } }) => ({
-    n: x.number, s: x.surah.number, sName: x.surah.name, a: x.numberInSurah,
-    // The API puts the basmala in front of each sūrah's first ayah (except al-Fātiḥah, where it is the ayah).
-    text: x.numberInSurah === 1 && x.surah.number !== 1 && x.text.startsWith("بِسْمِ") ? x.text.split(/\s+/).slice(4).join(" ") : x.text,
-  }));
+  const out: Ayah[] = (j.verses ?? []).map((v: { id: number; verse_key: string; text_qpc_hafs: string }) => {
+    const [s, a] = v.verse_key.split(":").map(Number);
+    return { n: v.id, s, a, sName: names[s] ?? "", text: v.text_qpc_hafs.trim() };
+  });
   try { localStorage.setItem(PAGE_KEY(p), JSON.stringify(out)); } catch { /* storage full: fine */ }
   return out;
+}
+
+/** "1-3, 10, 15-20" → [1,2,3,10,15,…,20] (pages 1–604, sorted, no repeats). */
+export function parsePages(text: string): number[] {
+  const set = new Set<number>();
+  for (const part of text.replace(/\s*[-–]\s*/g, "-").split(/[,;\s]+/).filter(Boolean)) {
+    const m = part.match(/^(\d{1,3})(?:[-–](\d{1,3}))?$/);
+    if (!m) continue;
+    let a = Number(m[1]), b = m[2] ? Number(m[2]) : a;
+    if (a > b) [a, b] = [b, a];
+    for (let p = Math.max(1, a); p <= Math.min(604, b) && set.size < 604; p++) set.add(p);
+  }
+  return [...set].sort((x, y) => x - y);
+}
+
+/** [1,2,3,10] → "1–3, 10" */
+export function pagesLabel(pages: number[]) {
+  const out: string[] = [];
+  for (let i = 0; i < pages.length; i++) {
+    let j = i;
+    while (j + 1 < pages.length && pages[j + 1] === pages[j] + 1) j++;
+    out.push(i === j ? `${pages[i]}` : `${pages[i]}–${pages[j]}`);
+    i = j;
+  }
+  return out.join(", ");
 }
 
 /** 0 = forgot, 1 = small slip, 2 = perfect. */

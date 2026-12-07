@@ -86,6 +86,7 @@ function load(): StoredData {
     // Installs from before profiles existed belong to Mohamed: keep his settings and skip the welcome screen.
     const legacy = raw.prefs && raw.prefs.name === undefined ? MOHAMED_PREFS : {};
     const prefs: Prefs = { ...DEFAULT_PREFS, ...legacy, ...(raw.prefs ?? {}) };
+    delete (prefs as { partner?: unknown }).partner; // the partner email was removed
     // Today (and any later day) always follows your current objectives; the past keeps what it was counted with.
     const t = todayKey();
     for (const k of Object.keys(days).sort()) if (k >= t) days[k] = { ...days[k], g: dayGoals(goalPrefs(prefs), k, pagesBefore(days, prefs, k) + 1) };
