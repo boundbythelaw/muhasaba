@@ -1,9 +1,21 @@
-// Cloudflare Workers: serve the static app that `npm run build` writes to ./out
+// Cloudflare Workers: the static app (built into ./out) plus a small backend under /api
+// for Google sign-in and syncing your days between devices (worker/index.ts, D1 database).
 {
   "name": "muhasaba",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-09-01",
   "assets": {
     "directory": "./out",
-    "not_found_handling": "404-page"
-  }
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "muhasabamuhasaba", "database_id": "a3c4e1eb-5ac6-4b5c-9bca-01d1315f932b" }
+  ],
+  "vars": {
+    // Public: identifies the app to Google. (There is no client secret anywhere.)
+    "GOOGLE_CLIENT_ID": "303242814163-e8o2s5if2pehkikhbd7eg28ltmgkhgvv.apps.googleusercontent.com"
+  },
+  "observability": { "enabled": true }
 }

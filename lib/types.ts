@@ -106,6 +106,8 @@ export interface DayLog {
   bonus: import("./bonus").BonusLog;
   /** Reasons given when a sealed day was reopened. */
   unlocks?: { at: string; reason: string }[];
+  /** When this day was last changed on any device (ms), for syncing. */
+  u?: number;
   /** Friday extras. */
   jumua?: import("./bonus").JumuaLog;
   /** Ramadan: fast, tarāwīḥ, khatm pages, ṣadaqah, Laylat al-Qadr duʿāʾ. */

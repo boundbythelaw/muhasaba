@@ -80,6 +80,7 @@ export function normalizeDay(d?: Partial<DayLog> | null): DayLog {
       : [],
     bonus: normalizeBonus(d.bonus),
     unlocks: Array.isArray(d.unlocks) ? d.unlocks.map((u) => ({ ...u })) : [],
+    ...(d.u ? { u: d.u } : {}),
     ...(d.ram ? { ram: normalizeRamadan(d.ram) } : {}),
     ...(d.jumua ? { jumua: { ghusl: !!d.jumua.ghusl, early: !!d.jumua.early, duaHour: !!d.jumua.duaHour } } : {}),
     ...(d.g ? { g: { ...d.g, off: [...(d.g.off ?? [])] } } : {}),

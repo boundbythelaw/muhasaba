@@ -7,6 +7,7 @@ import { PILLAR_NAME, PRAYERS, type Pillar } from "@/lib/constants";
 import { goalsOf } from "@/lib/goals";
 import RecapsCard from "./Stories";
 import { AskCard } from "./Connect";
+import { AccountCard } from "./Account";
 import { addDays, birthday, keyOf, parseKey, shortDate, todayKey } from "@/lib/dates";
 import { burst, toast } from "@/lib/fx";
 import { dayBand, fmt, pagesBefore, scoreDay } from "@/lib/scoring";
@@ -122,6 +123,7 @@ export default function RecordView() {
       </section>
 
       <RecapsCard />
+      <AccountCard />
       <AskCard />
       <InsightsCard />
       <UpdatesCard />

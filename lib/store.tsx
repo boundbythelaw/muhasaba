@@ -56,6 +56,7 @@ interface StoreValue {
   connectSheet: (url: string) => Promise<{ ok: boolean; error?: string; days?: number; sheet?: string }>;
   disconnectSheet: () => void;
   resendAll: () => void;
+  applyRemote: (patch: Record<string, DayLog>, p?: Prefs) => void;
   syncNow: () => void;
   docs: Record<string, DocInfo>;
   polishDay: (date: string) => Promise<{ ok: boolean; error?: string }>;
@@ -601,6 +602,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resendAll = useCallback(() => markDirty(Object.keys(daysRef.current)), [markDirty]);
+  /** Days and settings that arrived from your other devices (cloud sync). The sheet isn't told: the other device already sent them. */
+  const applyRemote = useCallback((patch: Record<string, DayLog>, p?: Prefs) => {
+    if (Object.keys(patch).length) {
+      daysRef.current = { ...daysRef.current, ...patch };
+      setDays((ds) => ({ ...ds, ...patch }));
+    }
+    if (p) setPrefsState(p);
+  }, []);
   const syncNow = useCallback(() => { void flush(); }, [flush]);
 
   setLocaleState(prefs.lang, prefs.name, prefs.birth);
@@ -612,7 +621,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: StoreValue = {
     hydrated, days, prefs, timers, cur, dir, view, day, scores, scoresOf,
     goTo, shiftDay, setView, update, setPrefs, setTimers, importData, exportData,
-    sheet, syncStatus, syncError, connectSheet, disconnectSheet, resendAll, syncNow,
+    sheet, syncStatus, syncError, connectSheet, disconnectSheet, resendAll, syncNow, applyRemote,
     docs, polishDay, lookupDocs, photoUp, fetchPhoto, retryPhoto,
     locked, isLocked, unlockFor, requestUnlock: setUnlockFor, unlockDay, unlockedUntil,
   };

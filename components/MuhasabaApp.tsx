@@ -10,6 +10,7 @@ import RamadanCard from "./Ramadan";
 import { RecapBanner } from "./Stories";
 import JumuaCard, { SunnahBanner } from "./Jumua";
 import { useSheetExtras } from "./Connect";
+import { AccountProvider } from "./Account";
 import { BottomNav, FxLayer, Header, MiniScore } from "./Chrome";
 import { ConfirmHost, SealBanner, UnlockSheet } from "./Sheets";
 import { Welcome } from "./Profile";
@@ -138,7 +139,9 @@ function Shell() {
 export default function MuhasabaApp() {
   return (
     <StoreProvider>
-      <Shell />
+      <AccountProvider>
+        <Shell />
+      </AccountProvider>
     </StoreProvider>
   );
 }
