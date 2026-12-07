@@ -234,6 +234,7 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.hostname === "www.muhaasaba.app") { url.hostname = "muhaasaba.app"; return Response.redirect(url.toString(), 301); }
     if (url.pathname.startsWith("/api/")) {
       try { return await api(req, env, url.pathname); } catch (e) { return json({ ok: false, error: String((e as Error).message || e) }, 500); }
     }

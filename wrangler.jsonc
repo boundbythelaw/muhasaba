@@ -17,5 +17,11 @@
     // Public: identifies the app to Google. (There is no client secret anywhere.)
     "GOOGLE_CLIENT_ID": "303242814163-e8o2s5if2pehkikhbd7eg28ltmgkhgvv.apps.googleusercontent.com"
   },
+  // muhaasaba.app (and www, which redirects to it); the old workers.dev address keeps working.
+  "routes": [
+    { "pattern": "muhaasaba.app", "custom_domain": true },
+    { "pattern": "www.muhaasaba.app", "custom_domain": true }
+  ],
+  "workers_dev": true,
   "observability": { "enabled": true }
 }
