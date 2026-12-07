@@ -36,7 +36,10 @@ export const useAccount = () => useContext(Ctx);
 const USER_KEY = "muhasaba-user";
 
 export function AccountProvider({ children }: { children: ReactNode }) {
-  const { hydrated, days, prefs, applyRemote } = useStore();
+  const { hydrated, days, prefs, applyRemote, sheet } = useStore();
+  const sheetRef = useRef(sheet.url);
+  sheetRef.current = sheet.url;
+  const fresh = useRef(false);
   const [user, setUser] = useState<CloudUser | null>(null);
   const [checked, setChecked] = useState(false);
   const [status, setStatus] = useState<Status>("idle");
@@ -71,6 +74,14 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       } else {
         applyRemote(r.patch, r.prefs);
         setStatus("ok"); setError(""); setLastAt(Date.now());
+        // Just signed in on a device with no sheet: set up the Sheet in your Drive straight away.
+        if (fresh.current) {
+          fresh.current = false;
+          if (!sheetRef.current) {
+            const st = await api<{ connected: boolean }>("/api/drive/status");
+            if (st.ok && !st.connected) { toast(tr("Now allow Muhasaba to create your Sheet in your Google Drive…")); setTimeout(() => { location.href = "/api/auth/drive/start"; }, 1200); }
+          }
+        }
         if (r.pulled && r.pushed === 0) { /* quiet */ }
       }
     } finally {
@@ -92,6 +103,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const signedIn = useCallback((u: CloudUser) => {
     resetCloudState();
+    fresh.current = true;
     setUser(u);
     try { localStorage.setItem(USER_KEY, JSON.stringify(u)); } catch { /* ignore */ }
   }, []);

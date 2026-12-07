@@ -977,4 +977,13 @@ export const FR: Record<string, string> = {
   "Signed in. Syncing your days…": "Connecté. Synchronisation de vos jours…",
   "Sign-in failed.": "Échec de la connexion.",
   "Signing in…": "Connexion…",
+  "Now allow Muhasaba to create your Sheet in your Google Drive…": "Autorisez maintenant Muhasaba à créer votre Sheet dans votre Google Drive…",
+  "Your own Sheet and journal, in your Google Drive": "Votre propre Sheet et journal, dans votre Google Drive",
+  "Create my Sheet in Google Drive": "Créer mon Sheet dans Google Drive",
+  "Open my Sheet": "Ouvrir mon Sheet",
+  "Drive folder": "Dossier Drive",
+  "Disconnect Google Drive": "Déconnecter Google Drive",
+  "Disconnected. Your files stay in your Drive.": "Déconnecté. Vos fichiers restent dans votre Drive.",
+  "Your Muhasaba Sheet is ready in your Google Drive. Your days are being written to it.": "Votre Sheet Muhasaba est prêt dans votre Google Drive. Vos jours y sont écrits.",
+  "Couldn't create it: {e}": "Création impossible : {e}",
 };
