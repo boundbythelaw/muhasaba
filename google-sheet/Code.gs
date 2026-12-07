@@ -168,6 +168,20 @@ function doPost(e) {
     try { return json(Object.assign({ ok: true }, transcribe(body.transcribe.audio, body.transcribe.mime))); }
     catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
   }
+  // Asking the AI about your days only reads, and can take a while: no lock.
+  if (body.ask) {
+    try { return json(Object.assign({ ok: true }, askDays(body.ask))); }
+    catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
+  }
+  // Settings for the heads-up emails and the partner: just stored.
+  if (body.special || body.partner) {
+    try {
+      if (body.special) saveSpecial(body.special);
+      if (body.partner) savePartner(body.partner);
+      if (body.partnerTest) return json(Object.assign({ ok: true }, partnerMail(true)));
+      return json({ ok: true });
+    } catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
+  }
   // Photos only touch Drive, so they skip the lock too.
   if (body.photo || body.photoGet || body.photoDelete || body.video || body.mediaFind) {
     try {
@@ -1331,6 +1345,9 @@ function onOpen() {
     .addItem("Future me: send me a sample letter now", "testFutureLetter")
     .addSeparator()
     .addItem("Refresh Insights now", "buildInsights")
+    .addItem("Build the Year sheet now", "buildYear")
+    .addItem("Partner: send this week's summary now", "partnerMailMenu")
+    .addItem("Sunnah days: what's coming", "specialStatusMenu")
     .addItem("Write this week's letter now", "weeklyLetterMenu")
     .addItem("Send me a test reminder email", "testReminder")
     .addItem("Turn the nightly email on / off", "toggleReminder")
@@ -2079,6 +2096,18 @@ function tick() {
     p.setProperty("LETTER_DAY", dayK);
     try { weeklyLetter(dayK); } catch (err) { console.error("Weekly letter failed", err); }
   }
+  if (dow === "7" && hour >= LETTER_HOUR && p.getProperty("PARTNER_DAY") !== dayK) {
+    p.setProperty("PARTNER_DAY", dayK);
+    try { partnerMail(false); } catch (err) { console.error("Partner email failed", err); }
+  }
+  if (hour >= SPECIAL_HOUR && p.getProperty("SPECIAL_DAY") !== dayK) {
+    p.setProperty("SPECIAL_DAY", dayK);
+    try { specialMail(shiftKey(dayK, 1)); } catch (err) { console.error("Sunnah heads-up failed", err); }
+  }
+  if (hour >= 3 && p.getProperty("YEAR_DAY") !== dayK) {
+    p.setProperty("YEAR_DAY", dayK);
+    try { buildYear(); } catch (err) { console.error("Year sheet failed", err); }
+  }
 }
 
 /* ================================================================== nightly reminder email */
@@ -2812,4 +2841,189 @@ function lastMonthReviewMenu() {
   const ym = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth() - 1, 15), appCtx().tz, "yyyy-MM");
   const url = monthlyReview(ym);
   SpreadsheetApp.getActive().toast(url ? "Last month's review is in your journal Doc and your inbox." : "Not enough logged last month.", "Muhasaba");
+}
+
+
+/* ================================================================== v20 · Sunnah heads-up, partner, Ask, Year */
+
+const SPECIAL_HOUR = 19;
+const mailShell = (inner, foot) => `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1B1F4B;line-height:1.55;max-width:560px">${inner}${foot ? `<p style="color:#8A86A6;font-size:12px;margin-top:24px">${foot}</p>` : ""}</div>`;
+const openBtn = (url, label) => (url ? `<p><a href="${url}" style="display:inline-block;background:#5A3FD6;color:#fff;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:bold">${label}</a></p>` : "");
+const esc = (t) => String(t == null ? "" : t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/** The app sends the coming Sunnah days (it knows the Hijri calendar); the evening before a big one, you get an email. */
+function saveSpecial(sp) {
+  const days = (sp && Array.isArray(sp.days) ? sp.days : []).slice(0, 60).map((d) => ({
+    k: String(d.k || ""), id: String(d.id || ""), title: String(d.title || "").slice(0, 80), sub: String(d.sub || "").slice(0, 240),
+    src: String(d.src || "").slice(0, 40), fast: d.fast === "sunnah" ? "sunnah" : d.fast === "forbidden" ? "forbidden" : null, icon: String(d.icon || "").slice(0, 4),
+  })).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d.k));
+  PropertiesService.getScriptProperties().setProperty("SPECIAL", JSON.stringify(days));
+}
+function specialDays() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty("SPECIAL") || "[]"); } catch (e) { return []; }
+}
+function specialMail(tomorrowK) {
+  const p = PropertiesService.getScriptProperties();
+  if (p.getProperty("SPECIAL_OFF") === "1") return false;
+  const items = specialDays().filter((d) => d.k === tomorrowK);
+  if (!items.length) return false;
+  const ctx = appCtx();
+  const T = (en, fr) => (ctx.fr ? fr : en);
+  const main = items[0];
+  const fastLine = main.fast === "sunnah"
+    ? T("Make the intention to fast tonight, and wake up for suḥūr: the Prophet ﷺ said there is blessing in it (al-Bukhārī 1923).", "Faites l'intention de jeûner ce soir, et levez-vous pour le suḥūr : le Prophète ﷺ a dit qu'il y a une bénédiction (al-Bukhārī 1923).")
+    : main.fast === "forbidden" ? T("No fasting tomorrow.", "Pas de jeûne demain.") : "";
+  MailApp.sendEmail({
+    to: Session.getEffectiveUser().getEmail(), name: "Muhasaba",
+    subject: `${main.icon} ${T("Tomorrow", "Demain")}: ${main.title}`,
+    htmlBody: mailShell(`<p>${ctx.name ? `As-salāmu ʿalaykum ${esc(ctx.name)},` : "As-salāmu ʿalaykum,"}</p>
+      ${items.map((d) => `<h2 style="margin:16px 0 4px">${d.icon} ${esc(d.title)}</h2><p style="margin:0">${esc(d.sub)} <span style="color:#8A86A6">(${esc(d.src)})</span></p>`).join("")}
+      <p><b>${fastLine}</b></p>${openBtn(ctx.url, T("Open Muhasaba", "Ouvrir Muhasaba"))}`,
+      T("Sent the evening before big Sunnah days. Turn off in the app: Objectives → Sunnah days.", "Envoyé la veille des grands jours de Sunnah. Désactivable dans l'app : Objectifs → Jours de Sunnah.")),
+  });
+  return true;
+}
+function specialStatusMenu() {
+  const list = specialDays();
+  SpreadsheetApp.getUi().alert(list.length ? list.map((d) => `${d.k}  ${d.icon} ${d.title}`).join("\n") : "Nothing yet: open the app once so it sends the coming Sunnah days.");
+}
+
+/** Accountability partner: their name/email and what they may see. */
+function savePartner(pt) {
+  const share = (Array.isArray(pt.share) ? pt.share : []).filter((x) => ["score", "salah", "quran", "body"].indexOf(x) >= 0);
+  const clean = { on: !!pt.on, name: String(pt.name || "").slice(0, 60), email: String(pt.email || "").trim().slice(0, 120), share: share, me: String(pt.me || "").slice(0, 60), lang: pt.lang === "fr" ? "fr" : "en" };
+  if (clean.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean.email)) throw new Error("That email doesn't look right.");
+  PropertiesService.getScriptProperties().setProperty("PARTNER", JSON.stringify(clean));
+}
+function partnerMailMenu() {
+  const r = partnerMail(true);
+  SpreadsheetApp.getUi().alert(r.sent ? `Sent to ${r.to}.` : r.reason);
+}
+/** Sunday evening: a short summary of your week for your partner (only what you chose to share; never the journal). */
+function partnerMail(force) {
+  let pt = {};
+  try { pt = JSON.parse(PropertiesService.getScriptProperties().getProperty("PARTNER") || "{}"); } catch (e) { /* none */ }
+  if (!pt.email) return { sent: false, reason: "No partner email set in the app yet." };
+  if (!pt.on && !force) return { sent: false, reason: "Weekly partner email is off." };
+  const ctx = appCtx();
+  const fr = pt.lang === "fr";
+  const T = (en, f) => (fr ? f : en);
+  const tz = ctx.tz;
+  const endK = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  const startK = shiftKey(endK, -6);
+  const all = readDays();
+  const days = all.filter((d) => d.key >= startK && d.key <= endK);
+  const prev = all.filter((d) => d.key >= shiftKey(startK, -7) && d.key < startK);
+  const me = pt.me || ctx.name || T("Your friend", "Votre ami");
+  const avg = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : 0);
+  const sc = avg(days.map((d) => d.score)), psc = avg(prev.map((d) => d.score));
+  const green = days.filter((d) => d.score >= 90).length;
+  let prayers = 0, mosque = 0;
+  days.forEach((d) => PR.forEach((k) => { const v = String(d[k] || ""); if (v && v !== PRAYER_LABELS[3]) { prayers++; if (v === PRAYER_LABELS[0] || v === PRAYER_LABELS[1]) mosque++; } }));
+  const pages = days.reduce((n, d) => n + (d.pages || 0), 0);
+  const steps = days.reduce((n, d) => n + (d.steps || 0), 0);
+  const hours = days.reduce((n, d) => n + (d.hours || 0), 0);
+  const tile = (big, label) => `<td style="padding:12px;background:#F4F2FB;border-radius:12px;text-align:center;width:50%"><div style="font-size:26px;font-weight:bold;color:#5A3FD6">${big}</div><div style="font-size:12px;color:#6B6890">${label}</div></td>`;
+  const tiles = [];
+  if (pt.share.indexOf("score") >= 0) tiles.push(tile(`${Math.round(sc)}/100`, T(`average score${prev.length ? ` (${sc >= psc ? "▲" : "▼"} ${Math.abs(Math.round(sc - psc))})` : ""}`, `score moyen${prev.length ? ` (${sc >= psc ? "▲" : "▼"} ${Math.abs(Math.round(sc - psc))})` : ""}`)), tile(green, T("green days (90+)", "jours verts (90+)")));
+  if (pt.share.indexOf("salah") >= 0) tiles.push(tile(prayers ? Math.round((mosque / prayers) * 100) + "%" : "–", T("prayers at the mosque", "prières à la mosquée")));
+  if (pt.share.indexOf("quran") >= 0) tiles.push(tile(pages, T("pages memorised", "pages mémorisées")));
+  if (pt.share.indexOf("body") >= 0) tiles.push(tile(Math.round(steps / 1000) + "k", T("steps", "pas")), tile(Math.round(hours) + "h", T("productive", "productives")));
+  const rows = [];
+  for (let i = 0; i < tiles.length; i += 2) rows.push(`<tr>${tiles[i]}${tiles[i + 1] || "<td></td>"}</tr>`);
+  const bars = Array.from({ length: 7 }, (_, i) => {
+    const k = shiftKey(startK, i), d = days.find((x) => x.key === k);
+    const v = d ? d.score : 0, c = !d ? "#E4E2EE" : v >= 90 ? "#22A06B" : v >= 70 ? "#E8B21C" : v >= 50 ? "#E5533D" : "#3A3D5C";
+    return `<td style="vertical-align:bottom;text-align:center;padding:0 3px"><div style="height:${Math.max(4, v * 0.8)}px;background:${c};border-radius:4px"></div><div style="font-size:11px;color:#8A86A6">${(fr ? WD_FR : WD_EN)[keyParts(k).wd].slice(0, 2)}</div></td>`;
+  }).join("");
+  const html = mailShell(`<p>As-salāmu ʿalaykum${pt.name ? " " + esc(pt.name) : ""},</p>
+    <p>${T(`<b>${esc(me)}</b> chose you as their accountability partner on Muhasaba. Here is their week:`, `<b>${esc(me)}</b> vous a choisi comme partenaire de redevabilité sur Muhasaba. Voici sa semaine :`)}</p>
+    ${pt.share.indexOf("score") >= 0 ? `<table style="width:100%;height:100px;border-collapse:collapse;margin:8px 0 14px"><tr style="height:90px">${bars}</tr></table>` : ""}
+    <table style="width:100%;border-collapse:separate;border-spacing:8px">${rows.join("")}</table>
+    <p>${T(`Reply to this email to encourage ${esc(me)}, or ask them about their week. A sincere duʿāʾ for them goes a long way: the angel says "and for you the same" (Muslim 2733).`, `Répondez à cet email pour encourager ${esc(me)}, ou demandez-lui comment s'est passée sa semaine. Une duʿāʾ sincère pour lui compte beaucoup : l'ange dit « et pour toi de même » (Muslim 2733).`)}</p>`,
+    T(`${esc(me)} decides what is shared and can stop these emails at any time. Days logged this week: ${days.length}.`, `${esc(me)} choisit ce qui est partagé et peut arrêter ces emails à tout moment. Jours notés cette semaine : ${days.length}.`));
+  MailApp.sendEmail({ to: pt.email, replyTo: Session.getEffectiveUser().getEmail(), name: `${me} · Muhasaba`, subject: T(`${me}'s week on Muhasaba`, `La semaine de ${me} sur Muhasaba`), htmlBody: html });
+  return { sent: true, to: pt.email };
+}
+
+/** "Ask your days": the AI answers a question from your last ~120 days (never the self-control columns). */
+function askDays(a) {
+  const q = String((a && a.q) || "").trim().slice(0, 500);
+  if (!q) throw new Error("Empty question");
+  const ctx = appCtx();
+  const fr = a.lang === "fr";
+  const today = String(a.today || Utilities.formatDate(new Date(), ctx.tz, "yyyy-MM-dd"));
+  const days = readDays().filter((d) => d.key >= shiftKey(today, -120) && d.key <= today);
+  if (!days.length) return { answer: fr ? "Je n'ai encore aucun jour dans votre feuille." : "There are no days in your sheet yet." };
+  const store = storeSheet();
+  const keep = ["score", "dayType", "salah", "quran", "work", "walk", "subh", "dhuhr", "asr", "maghrib", "isha", "reasons", "khushu", "pages", "minutes", "difficulty", "pageFeel", "music",
+    "preview", "juz", "revised", "hours", "topics", "steps", "workout", "slept", "woke", "sleepH", "phone", "energy", "mood", "bonus", "bonusList", "salawat"];
+  const lines = days.map((d) => {
+    const r = storeFind(store, d.key);
+    const o = r ? storeRead(store, r) : {};
+    const parts = keep.map((k) => (d[k] === "" || d[k] == null || d[k] === false ? null : `${k}=${String(d[k]).replace(/\s+/g, " ").slice(0, 80)}`)).filter(Boolean);
+    const j = [o.title, o.summary].filter(Boolean).join(". ").slice(0, 200);
+    return `${d.key} (${WD_EN[keyParts(d.key).wd]}): ${parts.join("; ")}${j ? `; journal="${j}"` : ""}`;
+  });
+  const hist = (Array.isArray(a.history) ? a.history : []).slice(0, 3).map((h) => `Q: ${String(h.q).slice(0, 300)}\nA: ${String(h.a).slice(0, 600)}`).join("\n\n");
+  const prompt = `You are the reflective assistant inside Muhasaba, a Muslim self-accountability app. ${ctx.name ? `The user is ${ctx.name}.` : ""}
+Today is ${today}. Scores are out of 100: Salah /40, Qur'an /30 (memorisation pages, preview, 1 juz revision, Al-Mulk), Productive /20, Walk+workout /10. Bands: 90+ green, 70–89 yellow, 50–69 red, under 50 black.
+Prayer values say whether it was before the takbīr, at the mosque late, not at the mosque, or excused.
+
+Their days (oldest first):
+${lines.join("\n")}
+${hist ? `\nEarlier in this conversation:\n${hist}\n` : ""}
+Question: ${q}
+
+Answer ${fr ? "in French" : "in English"}, warmly and honestly, like a wise friend who has read every day. Use real numbers and dates from the data; compare periods when useful; point out patterns (sleep, phone, weekdays, music, difficulty) only when the data shows them. Give 1–3 concrete next steps when the question invites it. If the data can't answer, say so. You may cite a well-known authentic ḥadīth or ayah if it truly fits, with its reference. Keep it under 180 words. Plain text, short paragraphs, "- " bullets allowed, **bold** for key numbers.
+Return JSON only: {"answer": "..."}`;
+  const out = callAI(prompt, 1200);
+  const j = parseJson(out);
+  const answer = (j && j.answer) || String(out || "").trim();
+  return { answer: answer.slice(0, 4000) };
+}
+
+/** A sheet with your whole year as a grid of coloured days (like a contributions chart). */
+function buildYear() {
+  const ss = SpreadsheetApp.getActive();
+  const ctx = appCtx();
+  const days = readDays();
+  const year = Number(Utilities.formatDate(new Date(), ctx.tz, "yyyy"));
+  const byKey = {};
+  days.forEach((d) => (byKey[d.key] = d));
+  let sh = ss.getSheetByName("Year");
+  if (!sh) sh = ss.insertSheet("Year");
+  sh.clear();
+  sh.setHiddenGridlines(true);
+  const first = `${year}-01-01`;
+  const lead = (keyParts(first).wd + 6) % 7; // Monday first
+  const weeks = 54;
+  const values = Array.from({ length: 7 }, () => Array(weeks).fill(""));
+  const bg = Array.from({ length: 7 }, () => Array(weeks).fill("#FFFFFF"));
+  const notes = Array.from({ length: 7 }, () => Array(weeks).fill(""));
+  const COL = { green: "#22A06B", yellow: "#F2C94C", red: "#E5533D", black: "#2F3150", none: "#EDEBF5" };
+  const monthAt = Array(weeks).fill("");
+  for (let i = 0; i < 366; i++) {
+    const k = shiftKey(first, i);
+    if (k.slice(0, 4) !== String(year)) break;
+    const idx = i + lead, w = Math.floor(idx / 7), r = idx % 7;
+    const d = byKey[k];
+    bg[r][w] = d ? COL[bandOf(d.score)] || COL.none : COL.none;
+    notes[r][w] = d ? `${k} · ${Math.round(d.score)}/100` : k;
+    if (k.slice(8) === "01") monthAt[w] = (ctx.fr ? MONTHS_FR : MONTHS_EN)[Number(k.slice(5, 7)) - 1].slice(0, 3);
+  }
+  sh.getRange(1, 1).setValue(`${year}`).setFontSize(20).setFontWeight("bold").setFontColor("#1B1F4B");
+  const logged = days.filter((d) => d.key.slice(0, 4) === String(year));
+  const count = (b) => logged.filter((d) => bandOf(d.score) === b).length;
+  sh.getRange(1, 3).setValue(`${logged.length} ${ctx.fr ? "jours notés" : "days logged"} · 🟩 ${count("green")} · 🟨 ${count("yellow")} · 🟥 ${count("red")} · ⬛ ${count("black")} · ${ctx.fr ? "moyenne" : "average"} ${r0(avgOf(logged.map((d) => d.score)))}`).setFontColor("#6B6890");
+  sh.getRange(3, 2, 1, weeks).setValues([monthAt]).setFontSize(9).setFontColor("#8A86A6");
+  const wdl = ctx.fr ? ["lun", "", "mer", "", "ven", "", "dim"] : ["Mon", "", "Wed", "", "Fri", "", "Sun"];
+  sh.getRange(4, 1, 7, 1).setValues(wdl.map((x) => [x])).setFontSize(9).setFontColor("#8A86A6");
+  const grid = sh.getRange(4, 2, 7, weeks);
+  grid.setValues(values).setBackgrounds(bg).setNotes(notes).setBorder(true, true, true, true, true, true, "#FFFFFF", SpreadsheetApp.BorderStyle.SOLID_THICK);
+  sh.setColumnWidth(1, 36);
+  sh.setColumnWidths(2, weeks, 16);
+  sh.setRowHeights(4, 7, 16);
+  sh.getRange(12, 2).setValue(ctx.fr ? "Survolez une case pour voir la date et le score." : "Hover a square to see its date and score.").setFontSize(9).setFontColor("#8A86A6");
+  return true;
 }

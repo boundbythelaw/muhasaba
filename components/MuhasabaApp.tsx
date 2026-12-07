@@ -8,6 +8,8 @@ import { useFeat } from "@/lib/useFeat";
 import Background from "./Background";
 import RamadanCard from "./Ramadan";
 import { RecapBanner } from "./Stories";
+import JumuaCard, { SunnahBanner } from "./Jumua";
+import { useSheetExtras } from "./Connect";
 import { BottomNav, FxLayer, Header, MiniScore } from "./Chrome";
 import { ConfirmHost, SealBanner, UnlockSheet } from "./Sheets";
 import { Welcome } from "./Profile";
@@ -42,6 +44,7 @@ function Shell() {
   const { hydrated, view, cur, dir, shiftDay, setView } = useStore();
   const feat = useFeat();
   useCalendarSync();
+  useSheetExtras();
 
   // Arrow keys move between days on a keyboard.
   useEffect(() => {
@@ -99,8 +102,10 @@ function Shell() {
           ) : view === "today" ? (
             <>
               <RecapBanner />
+              <SunnahBanner />
               <SalahCard />
               <RamadanCard />
+              {feat("jumua") && <JumuaCard />}
               {(["hifz", "preview", "juz", "mulk", "tathbit"] as const).some(feat) && <QuranCard />}
               {feat("work") && <WorkCard />}
               {(feat("walk") || feat("workout")) && <WalkCard />}

@@ -57,9 +57,21 @@ export function normalizeBonus(b?: Partial<BonusLog> | null): BonusLog {
 
 export const rakatDone = (b: BonusLog) => RAWATIB.reduce((n, r) => n + (b.rawatib[r.id] ? r.rakat : 0), 0);
 
+/** Friday: ghusl, going early (brothers), the last-hour duʿāʾ, and 100 ṣalawāt. Kahf stays in the bonus list. */
+export interface JumuaLog { ghusl: boolean; early: boolean; duaHour: boolean }
+export const JUMUA_PTS = { ghusl: 2, early: 3, duaHour: 2.5, salawat: 2.5 } as const;
+export const SALAWAT_GOAL = 100;
+export function jumuaPoints(d: DayLog) {
+  const j = d.jumua;
+  let n = 0;
+  if (j) n += (j.ghusl ? JUMUA_PTS.ghusl : 0) + (j.early ? JUMUA_PTS.early : 0) + (j.duaHour ? JUMUA_PTS.duaHour : 0);
+  if (j && (d.dhikr?.salawat ?? 0) >= SALAWAT_GOAL) n += JUMUA_PTS.salawat;
+  return n;
+}
+
 export function bonusPoints(d: DayLog) {
   const b = d.bonus;
-  return BONUS_ITEMS.reduce((n, it) => n + (b[it.id] ? it.pts : 0), 0) + (rakatDone(b) / 12) * RAWATIB_PTS + revBonus(d) + tathbitBonus(d) + ramadanPoints(d);
+  return BONUS_ITEMS.reduce((n, it) => n + (b[it.id] ? it.pts : 0), 0) + (rakatDone(b) / 12) * RAWATIB_PTS + revBonus(d) + tathbitBonus(d) + ramadanPoints(d) + jumuaPoints(d);
 }
 
 /** Plain-English list for the sheet, e.g. "Tahajjud, Witr, Rawātib 8/12". */
@@ -69,6 +81,9 @@ export function bonusList(d: DayLog) {
   if (r) out.push(`Rawātib ${r}/12`);
   if (d.tathbit?.page && (d.tathbit.mem || d.tathbit.read)) out.push(`Tathbīt p.${d.tathbit.page} ${d.tathbit.mem}+${d.tathbit.read}/20`);
   out.push(...ramadanList(d));
+  if (d.jumua?.ghusl) out.push("Ghusl (Jumuʿah)");
+  if (d.jumua?.early) out.push("Early to Jumuʿah");
+  if (d.jumua?.duaHour) out.push("Last-hour duʿāʾ");
 
   return out.join(", ");
 }

@@ -32,7 +32,12 @@ const GROUPS: Group[] = [
   ] },
   { title: "Productivity", items: [{ f: "work", name: "Productive time", pts: "20" }] },
   { title: "Salah", items: [{ f: "khushu", name: "Khushūʿ questions", sub: "After each prayer" }] },
-  { title: "Ramadan", items: [{ f: "ramadan", name: "Ramadan mode", sub: "Turns on by itself on 1 Ramaḍān" }] },
+  { title: "Sunnah", items: [
+    { f: "jumua", name: "Jumuʿah card", sub: "Fridays: ghusl, al-Kahf, ṣalawāt, the last hour" },
+    { f: "sunnah", name: "Sunnah days", sub: "ʿArafah, ʿĀshūrāʾ, white days, Mondays & Thursdays…" },
+    { f: "tadabbur", name: "Ayah to reflect on", sub: "One ayah from your pages, with its meaning" },
+    { f: "ramadan", name: "Ramadan mode", sub: "Turns on by itself on 1 Ramaḍān" },
+  ] },
   { title: "Other cards", items: [
     { f: "bonus", name: "Bonus deeds" },
     { f: "dhikr", name: "Dhikr counter" },

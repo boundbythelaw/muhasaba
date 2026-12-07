@@ -7,6 +7,7 @@ import { haptic } from "@/lib/fx";
 import { tr } from "@/lib/i18n";
 import { fmt } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
+import { useFeat } from "@/lib/useFeat";
 import { AnimatedNumber, CheckRow, tap } from "./ui";
 import AdhkarSheet, { adhkarWindow } from "./AdhkarSheet";
 
@@ -18,8 +19,10 @@ export default function BonusCard() {
   const [rOpen, setROpen] = useState(false);
   const b = day.bonus;
   const rakat = rakatDone(b);
+  const feat = useFeat();
   const friday = isFriday(cur);
-  const items = BONUS_ITEMS.filter((it) => !it.friday || friday || b[it.id]);
+  const jumuaOn = feat("jumua");
+  const items = BONUS_ITEMS.filter((it) => !it.friday || (!jumuaOn && (friday || b[it.id])));
   const done = items.filter((it) => b[it.id]);
   const set = (fn: (x: BonusLog) => void) => (e: React.MouseEvent) => update((d) => fn(d.bonus), e);
 
@@ -91,7 +94,7 @@ export default function BonusCard() {
           </motion.div>
         ) : (
           <motion.div key="sum" className="bonussum" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {friday && !b.kahf && (
+            {friday && !jumuaOn && !b.kahf && (
               <button className="bchip kahfnudge" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>🕌 {tr("Sūrat al-Kahf today?")} +5</button>
             )}
             {done.length || rakat ? (

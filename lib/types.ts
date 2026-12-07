@@ -106,6 +106,8 @@ export interface DayLog {
   bonus: import("./bonus").BonusLog;
   /** Reasons given when a sealed day was reopened. */
   unlocks?: { at: string; reason: string }[];
+  /** Friday extras. */
+  jumua?: import("./bonus").JumuaLog;
   /** Ramadan: fast, tarāwīḥ, khatm pages, ṣadaqah, Laylat al-Qadr duʿāʾ. */
   ram?: import("./ramadan").RamadanLog;
   /** The goals this day is counted with (missing = the original ones). */
@@ -139,11 +141,15 @@ export interface Prefs {
   mosque?: Record<string, MosqueTimes>;
   /** Your objectives: what is switched off, pages a day (and when that changes), steps, hours. */
   goals?: Partial<import("./goals").GoalPrefs>;
+  /** Accountability partner: a weekly summary emailed on Sundays. */
+  partner?: Partner;
   /** Show Ramadan mode today, to try it before Ramadan. */
   ramPreview?: boolean;
   /** Look of the app: accent colour. */
   look?: Look;
 }
+
+export interface Partner { on: boolean; name: string; email: string; share: ("score" | "salah" | "quran" | "body")[] }
 
 export type BgKind = "simple" | "aurora" | "stars" | "geometry" | "nebula";
 export interface Look { bg: BgKind; quality: "auto" | "high" | "low"; accent?: string }
