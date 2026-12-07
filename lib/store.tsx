@@ -1,6 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { DEFAULT_PREFS, MAX, MOHAMED_PREFS, STORAGE_KEY, type Pillar } from "./constants";
+import { DEFAULT_PREFS, MAX, MOHAMED_PREFS, OLD_TOPICS, STORAGE_KEY, type Pillar } from "./constants";
 import { getName, setLocaleState, tr } from "./i18n";
 import { addDays, todayKey } from "./dates";
 import { ask, burst, floatPoints, haptic, pointOf, toast } from "./fx";
@@ -88,6 +88,7 @@ function load(): StoredData {
     const legacy = raw.prefs && raw.prefs.name === undefined ? MOHAMED_PREFS : {};
     const prefs: Prefs = { ...DEFAULT_PREFS, ...legacy, ...(raw.prefs ?? {}) };
     delete (prefs as { partner?: unknown }).partner; // the partner email was removed
+    if (prefs.welcomed && !prefs.topics) prefs.topics = [...OLD_TOPICS]; // existing installs keep their list
     // Today (and any later day) always follows your current objectives; the past keeps what it was counted with.
     const t = todayKey();
     for (const k of Object.keys(days).sort()) if (k >= t) days[k] = { ...days[k], g: dayGoals(goalPrefs(prefs), k, pagesBefore(days, prefs, k) + 1) };

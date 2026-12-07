@@ -143,6 +143,8 @@ export interface Prefs {
   mosque?: Record<string, MosqueTimes>;
   /** Your objectives: what is switched off, pages a day (and when that changes), steps, hours. */
   goals?: Partial<import("./goals").GoalPrefs>;
+  /** Your projects: the chips under "What was productive today?". */
+  topics?: string[];
   /** Show Ramadan mode today, to try it before Ramadan. */
   ramPreview?: boolean;
   /** Look of the app: accent colour. */

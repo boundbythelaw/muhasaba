@@ -4,7 +4,7 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Muhasaba · Mohamed",
+    name: "Muhasaba",
     short_name: "Muhasaba",
     description: "Daily accountability: salah, Qur'an, productivity and steps.",
     start_url: "/",

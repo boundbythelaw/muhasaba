@@ -1358,3 +1358,8 @@ html:not([data-bg]) body {
 .drive-cta { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); background: linear-gradient(120deg, var(--accent-soft), var(--raised)); }
 .drive-cta small { color: var(--muted); font-size: 12.5px; } .drive-cta .btn { margin-top: 4px; }
 .drive-on { display: flex; flex-direction: column; gap: 6px; } .drive-on a.btn { text-decoration: none; }
+.wme { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line); }
+.wme img { width: 40px; height: 40px; border-radius: 50%; } .wme b { display: block; } .wme small { color: var(--muted); font-size: 12.5px; }
+.topics-ed { display: flex; flex-direction: column; gap: 8px; }
+.tchip { display: inline-flex; align-items: center; gap: 6px; } .tchip button { border: none; background: none; color: inherit; opacity: .7; font-size: 11px; padding: 0 0 0 2px; }
+.tadd { display: flex; gap: 8px; } .tadd .inp { flex: 1; }

@@ -12,6 +12,7 @@ import { nextRamadan } from "@/lib/ramadan";
 import type { Look } from "@/lib/types";
 import { ACCENTS, LOOK_DEFAULT } from "@/lib/look";
 import { BottomSheet } from "./Sheets";
+import { TopicsEditor } from "./Profile";
 import { Segmented, tap } from "./ui";
 
 
@@ -47,7 +48,7 @@ const GROUPS: Group[] = [
   ] },
 ];
 
-function Stepper({ value, onChange, min, max, step = 1, fmt = (n: number) => num(n), unit }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; fmt?: (n: number) => string; unit?: string }) {
+export function Stepper({ value, onChange, min, max, step = 1, fmt = (n: number) => num(n), unit }: { value: number; onChange: (n: number) => void; min: number; max: number; step?: number; fmt?: (n: number) => string; unit?: string }) {
   const set = (n: number) => { const v = Math.max(min, Math.min(max, Math.round(n / step) * step)); if (v !== value) { onChange(v); haptic(6); } };
   return (
     <div className="stp">
@@ -171,6 +172,8 @@ function Objectives() {
           })}
         </div>
       ))}
+      <h4>{tr("Your projects")}</h4>
+      <TopicsEditor />
       {on(g, "ramadan") && (
         <div className="frow on">
           <span><b>{tr("Try Ramadan mode today")}</b><small>{tr("Next Ramadan starts {d}", { d: new Date(nextRamadan(t) + "T12:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" }) })}</small></span>

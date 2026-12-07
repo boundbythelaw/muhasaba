@@ -77,7 +77,8 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         // Just signed in on a device with no sheet: set up the Sheet in your Drive straight away.
         if (fresh.current) {
           fresh.current = false;
-          if (!sheetRef.current) {
+          // During the first-run welcome, the welcome itself asks at the end.
+          if (!sheetRef.current && prefsRef.current.welcomed && (r.prefs?.welcomed ?? true)) {
             const st = await api<{ connected: boolean }>("/api/drive/status");
             if (st.ok && !st.connected) { toast(tr("Now allow Muhasaba to create your Sheet in your Google Drive…")); setTimeout(() => { location.href = "/api/auth/drive/start"; }, 1200); }
           }

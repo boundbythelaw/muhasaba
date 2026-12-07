@@ -9,7 +9,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Muhasaba",
-  description: "Mohamed's daily accountability: salah, Qur'an, productivity and steps.",
+  description: "Muhasaba: hold yourself to account every day. Salah, Qur'an, productivity and health, in one score.",
   applicationName: "Muhasaba",
   manifest: "/manifest.webmanifest",
   icons: { icon: "/icon.svg", apple: "/apple-touch-icon.png" },

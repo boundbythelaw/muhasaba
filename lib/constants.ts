@@ -1,9 +1,3 @@
-export const PROFILE = {
-  name: "Mohamed",
-  fullName: "Mohamed Diallo",
-  birth: { year: 2006, month: 5, day: 18 },
-} as const;
-
 export const PRAYERS = [
   { id: "subh", en: "Subh", ar: "الصبح" },
   { id: "dhuhr", en: "Dhuhr", ar: "الظهر" },
@@ -15,19 +9,9 @@ export const PRAYERS = [
 export type PrayerId = (typeof PRAYERS)[number]["id"];
 
 /** Anything productive, not only money: business, learning the dīn, studies, skills, helping family. */
-export const TOPICS = [
-  "Business",
-  "Websites",
-  "Outreach & sales",
-  "Islamic knowledge",
-  "Seerah",
-  "Tafsīr",
-  "Studies",
-  "Reading",
-  "New skill",
-  "Family & helping",
-  "Planning",
-] as const;
+export const TOPICS = ["Work", "Business", "Studies", "Islamic knowledge", "Reading", "New skill", "Family & helping", "Planning"];
+/** The list installs had before projects became editable (kept for them). */
+export const OLD_TOPICS = ["Business", "Websites", "Outreach & sales", "Islamic knowledge", "Seerah", "Tafsīr", "Studies", "Reading", "New skill", "Family & helping", "Planning"];
 
 export const MUSHAF_PAGES = 604;
 export const STEP_GOAL = 8000;

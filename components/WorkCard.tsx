@@ -62,7 +62,7 @@ export default function WorkCard() {
 
       <div className="lab">{tr("What was productive today?")}</div>
       <div className="row">
-        {TOPICS.map((t) => (
+        {(prefs.topics?.length ? prefs.topics : TOPICS).map((t) => (
           <Pill key={t} on={w.topics.includes(t)} onClick={() => {
             haptic(6);
             const adding = !w.topics.includes(t);
