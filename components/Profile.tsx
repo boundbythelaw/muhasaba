@@ -9,7 +9,8 @@ import { openSettings } from "@/lib/look";
 import { TOPICS } from "@/lib/constants";
 import { goalPrefs, on, type Feature, type GoalPrefs } from "@/lib/goals";
 import { GoogleButton, useAccount } from "./Account";
-import { Stepper, Switch } from "./Settings";
+import { HifzStepper, Stepper, Switch } from "./Settings";
+import type { RevPrefs } from "@/lib/murajaa";
 import { BottomSheet } from "./Sheets";
 import { Segmented, tap } from "./ui";
 
@@ -78,6 +79,8 @@ export function Welcome() {
   const [name, setName] = useState("");
   const [page, setPage] = useState("");
   const [memo, setMemo] = useState(true);
+  // Revision (for those memorising) or daily reading (for everyone else).
+  const [revPick, setRevPick] = useState<"juz1" | "d10" | "min10" | "k30" | "off">("juz1");
   const [loc, setLoc] = useState(prefs.prayerLoc.id);
   const open = !prefs.welcomed;
   const g = goalPrefs(prefs);
@@ -92,9 +95,15 @@ export function Welcome() {
     const n = parseInt(page, 10);
     const today = new Date();
     const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    const off = memo ? g.off.filter((x) => x !== "hifz") : [...new Set([...g.off, "hifz" as Feature])];
+    let off = memo ? g.off.filter((x) => x !== "hifz") : [...new Set([...g.off, "hifz", "preview", "tathbit", "music"] as Feature[])];
+    off = revPick === "off" ? [...new Set([...off, "juz" as Feature])] : off.filter((x) => x !== "juz");
+    const REV: Record<string, RevPrefs> = {
+      juz1: { src: "mem", by: "juz", n: 1 }, d10: { src: "mem", by: "days", n: 10 },
+      min10: { src: "all", by: "min", n: 10 }, k30: { src: "all", by: "days", n: 30 },
+    };
+    const rev = REV[revPick] ? { ...REV[revPick], start: key } : g.rev;
     setPrefs({ name: name.trim(), basePage: memo && !isNaN(n) ? Math.max(0, Math.min(604, n)) : 0, baseDate: key, prayerLoc: p, welcomed: true,
-      topics: prefs.topics?.length ? prefs.topics : [...TOPICS], goals: { ...g, off } });
+      topics: prefs.topics?.length ? prefs.topics : [...TOPICS], goals: { ...g, off, rev } });
     burst(e.clientX, e.clientY, true);
     haptic([15, 30, 15]);
     toast(name.trim() ? tr("Welcome, {name}.", { name: name.trim() }) : tr("Welcome."));
@@ -150,16 +159,21 @@ export function Welcome() {
           <>
             <h3>{tr("Are you memorising the Qur'an?")}</h3>
             <Segmented ariaLabel={tr("Memorising")} value={memo ? "y" : "n"} options={[{ value: "y", label: "Yes" }, { value: "n", label: "Not now" }]}
-              onSelect={(v) => { setMemo(v === "y"); haptic(8); }} />
+              onSelect={(v) => { setMemo(v === "y"); setRevPick(v === "y" ? "juz1" : "min10"); haptic(8); }} />
             {memo && (
               <>
                 <div className="lab">{tr("Last page you have memorised (1–604)")}</div>
                 <input className="inp big num" type="number" inputMode="numeric" min={0} max={604} value={page} placeholder="0" onChange={(e) => setPage(e.target.value)} />
-                <div className="sgoal"><div><b>{tr("Pages a day")}</b><small>{tr("You can plan a change later, e.g. 4 a day from page 200")}</small></div>
-                  <Stepper value={g.pages} min={1} max={10} onChange={(n) => setGoals({ pages: n })} /></div>
+                <div className="sgoal"><div><b>{tr("Memorise each day")}</b><small>{tr("From 3 lines to 10 pages. You can plan a change later.")}</small></div>
+                  <HifzStepper value={g.pages} onChange={(n) => setGoals({ pages: n })} /></div>
               </>
             )}
-            <p className="sheet-msg">{tr("Revision, Al-Mulk and the preview of tomorrow's pages can be switched on or off in the settings.")}</p>
+            <div className="lab">{memo ? tr("Revision (murājaʿa)") : tr("Reading the Qur'an")}</div>
+            <Segmented ariaLabel={memo ? tr("Revision (murājaʿa)") : tr("Reading the Qur'an")} value={revPick} onSelect={(v) => { setRevPick(v); haptic(8); }}
+              options={memo
+                ? [{ value: "juz1", label: "1 juz a day" }, { value: "d10", label: "All of it every 10 days" }, { value: "off", label: "Not now" }]
+                : [{ value: "min10", label: "10 min a day" }, { value: "k30", label: "Whole Qur'an in 30 days" }, { value: "off", label: "Not now" }]} />
+            <p className="sheet-msg">{tr("Every amount and pace can be changed in the settings.")}</p>
           </>
         )}
         {step === 3 && (

@@ -53,7 +53,7 @@ export function buildRow(date: string, days: Record<string, DayLog>, prefs: Pref
     bonus: fmt(s.bonus),
     bonusList: bonusList(d),
     pages: d.quran.mem,
-    portion: `${po.from}–${po.to}`,
+    portion: po.lines ? po.label : `${po.from}–${po.to}`,
     minutes: d.quran.minutes,
     difficulty: d.quran.diff ? DIFF_LABEL[d.quran.diff] : null,
     // Per page, e.g. "p140 Easy · p141 Hard" (only when rated page by page).

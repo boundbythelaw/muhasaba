@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { PILLAR_NAME, type Pillar } from "@/lib/constants";
 import { addDays, todayKey } from "@/lib/dates";
 import { haptic, toast } from "@/lib/fx";
-import { goalPrefs, on, pagesFor, type Feature, type GoalPrefs, type HifzStep } from "@/lib/goals";
+import { goalPrefs, HIFZ_STEPS, LINES, on, pagesFor, type Feature, type GoalPrefs, type HifzStep } from "@/lib/goals";
+import { cycleSummary, revPrefs, type RevPrefs } from "@/lib/murajaa";
 import { num, tr } from "@/lib/i18n";
 import { blankDay, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
@@ -22,7 +23,7 @@ const GROUPS: Group[] = [
   { title: "Qur'an", items: [
     { f: "hifz", name: "Memorisation", sub: "New pages each day", pts: "15" },
     { f: "preview", name: "Preview tomorrow's pages", pts: "5" },
-    { f: "juz", name: "Murājaʿa · 1 juz", pts: "5" },
+    { f: "juz", name: "Murājaʿa or daily reading", sub: "Your plan is set under Goals", pts: "5" },
     { f: "mulk", name: "Sūrat al-Mulk ×2", pts: "5" },
     { f: "tathbit", name: "Tathbīt (re-memorising)", sub: "No points" },
     { f: "music", name: "Music question", sub: "Asked after you log pages" },
@@ -61,6 +62,58 @@ export function Stepper({ value, onChange, min, max, step = 1, fmt = (n: number)
   );
 }
 
+/** The ḥifẓ amount: 3, 5, 7 or 10 lines, then 1 to 10 pages. */
+export const hifzAmount = (n: number) => (n < 1 ? tr("{n} lines", { n: Math.round(n * LINES) }) : n === 1 ? tr("1 page") : tr("{n} pages", { n }));
+export function HifzStepper({ value, onChange }: { value: number; onChange: (n: number) => void }) {
+  const i = HIFZ_STEPS.reduce((best, v, k) => (Math.abs(v - value) < Math.abs(HIFZ_STEPS[best] - value) ? k : best), 0);
+  const go = (k: number) => { const v = HIFZ_STEPS[Math.max(0, Math.min(HIFZ_STEPS.length - 1, k))]; if (v !== value) { onChange(v); haptic(6); } };
+  return (
+    <div className="stp">
+      <motion.button type="button" className="sb" aria-label={tr("Less")} onClick={() => go(i - 1)} disabled={i <= 0} {...tap}>−</motion.button>
+      <AnimatePresence mode="popLayout" initial={false}>
+        <motion.b key={value} className="num amt" initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} transition={{ duration: 0.16 }}>{hifzAmount(value)}</motion.b>
+      </AnimatePresence>
+      <motion.button type="button" className="sb" aria-label={tr("More")} onClick={() => go(i + 1)} disabled={i >= HIFZ_STEPS.length - 1} {...tap}>+</motion.button>
+    </div>
+  );
+}
+
+const REV_N: Record<RevPrefs["by"], { min: number; max: number; step: number; def: number; unit: string }> = {
+  days: { min: 1, max: 60, step: 1, def: 10, unit: "days" },
+  juz: { min: 1, max: 10, step: 1, def: 1, unit: "juz" },
+  pages: { min: 1, max: 60, step: 1, def: 10, unit: "pages" },
+  min: { min: 5, max: 120, step: 5, def: 10, unit: "min" },
+};
+
+/** Murājaʿa or reading: what (memorised pages or the whole Mushaf) and the pace. */
+export function RevPlanEditor() {
+  const { prefs, setPrefs, days } = useStore();
+  const g = goalPrefs(prefs);
+  const r = revPrefs(prefs);
+  const t = todayKey();
+  const memorised = Math.floor(pagesBefore(days, prefs, t));
+  // Any change starts a new round today, from juz 1.
+  const set = (p: Partial<RevPrefs>) => { setPrefs({ goals: { ...g, rev: { ...r, ...p, start: t } } }); haptic(8); };
+  const lim = REV_N[r.by];
+  const scope = r.src === "all" ? 604 : memorised;
+  return (
+    <div className="revplan">
+      <div className="lab">{tr("What you read")}</div>
+      <Segmented ariaLabel={tr("What you read")} value={r.src} onSelect={(v) => set({ src: v })}
+        options={[{ value: "mem", label: "What I've memorised" }, { value: "all", label: "The whole Qur'an" }]} />
+      <div className="lab">{tr("Pace")}</div>
+      <Segmented ariaLabel={tr("Pace")} value={r.by} onSelect={(v) => set({ by: v, n: REV_N[v].def })}
+        options={[{ value: "days", label: "Every N days" }, { value: "juz", label: "Juz a day" }, { value: "pages", label: "Pages a day" }, { value: "min", label: "Minutes" }]} />
+      <div className="sgoal">
+        <div><b>{r.by === "days" ? (r.src === "all" ? tr("Finish the Qur'an every") : tr("Revise all of it every")) : r.by === "min" ? tr("Minutes a day") : r.by === "juz" ? tr("Juz a day") : tr("Pages a day")}</b>
+          <small>{r.by === "days" ? cycleSummary(scope, r.n) : r.by === "min" ? tr("Tick it once you've read") : tr("Carries on from where you stopped")}</small></div>
+        <Stepper value={Math.max(lim.min, Math.min(lim.max, r.n))} min={lim.min} max={lim.max} step={lim.step} unit={r.by === "days" ? "days" : r.by === "min" ? "min" : undefined} onChange={(n) => set({ n })} />
+      </div>
+      {r.by === "days" && <button type="button" className="linkbtn" onClick={() => { set({}); toast(tr("New round from today, starting at juz 1.")); }}>{tr("Restart the round today")}</button>}
+    </div>
+  );
+}
+
 export function Switch({ on: v, onChange, label }: { on: boolean; onChange: () => void; label: string }) {
   return <button type="button" className={`switch ${v ? "on" : ""}`} role="switch" aria-checked={v} aria-label={label} onClick={onChange}><i /></button>;
 }
@@ -80,7 +133,7 @@ function Objectives() {
   const done = pagesBefore(days, prefs, t);
   const nowPages = pagesFor(g, t, done + 1);
   const [adding, setAdding] = useState<null | "page" | "date">(null);
-  const [draft, setDraft] = useState<{ page: number; date: string; pages: number }>({ page: Math.min(604, Math.max(done + 2, 200)), date: addDays(t, 7), pages: g.pages + 2 });
+  const [draft, setDraft] = useState<{ page: number; date: string; pages: number }>({ page: Math.min(604, Math.max(done + 2, 200)), date: addDays(t, 7), pages: g.pages < 1 ? 1 : Math.min(10, g.pages + 2) });
   const addStep = () => {
     if (adding === "page" && !(draft.page >= 2)) { toast(tr("Enter a page between 2 and 604.")); return; }
     const s: HifzStep = adding === "page" ? { page: draft.page, pages: draft.pages } : { date: draft.date, pages: draft.pages };
@@ -111,8 +164,8 @@ function Objectives() {
       <h4>{tr("Goals")}</h4>
       {on(g, "hifz") && (
         <div className="sgoal">
-          <div><b>{tr("Pages a day")}</b><small>{nowPages !== g.pages ? tr("Today: {n}, from your plan", { n: nowPages }) : tr("Your ḥifẓ portion")}</small></div>
-          <Stepper value={g.pages} min={1} max={10} onChange={(n) => set({ pages: n })} />
+          <div><b>{tr("Memorise each day")}</b><small>{nowPages !== g.pages ? tr("Today: {n}, from your plan", { n: hifzAmount(nowPages) }) : tr("From 3 lines to 10 pages")}</small></div>
+          <HifzStepper value={g.pages} onChange={(n) => set({ pages: n })} />
         </div>
       )}
       {on(g, "hifz") && (
@@ -123,7 +176,7 @@ function Objectives() {
               <motion.div key={i} className={`planrow ${live ? "live" : ""}`} layout initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
                 <span className="pi">{live ? "✓" : "→"}</span>
                 <span className="pt">{s.page != null ? tr("From page {p}", { p: s.page }) : tr("From {d}", { d: new Date(s.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }) })}
-                  <b> · {tr("{n} pages a day", { n: s.pages })}</b>{!live && s.page != null && <small> · {tr("{n} pages to go", { n: s.page - done - 1 })}</small>}</span>
+                  <b> · {tr("{x} a day", { x: hifzAmount(s.pages) })}</b>{!live && s.page != null && <small> · {tr("{n} pages to go", { n: s.page - done - 1 })}</small>}</span>
                 <button type="button" className="px" aria-label={tr("Remove")} onClick={() => { set({ plan: g.plan.filter((_, j) => j !== i) }); haptic(8); }}>✕</button>
               </motion.div>
             );
@@ -136,7 +189,7 @@ function Objectives() {
                 {adding === "page"
                   ? <div className="sgoal"><div><b>{tr("From page")}</b><small>{tr("You're on page {p}", { p: done + 1 })}</small></div><input className="inp big num pageinp" type="number" inputMode="numeric" min={2} max={604} value={draft.page || ""} onChange={(e) => setDraft({ ...draft, page: Math.max(0, Math.min(604, parseInt(e.target.value, 10) || 0)) })} aria-label={tr("From page")} /></div>
                   : <div className="sgoal"><div><b>{tr("From")}</b></div><input className="inp" type="date" min={t} value={draft.date} onChange={(e) => setDraft({ ...draft, date: e.target.value })} /></div>}
-                <div className="sgoal"><div><b>{tr("Pages a day")}</b><small>{tr("from then on")}</small></div><Stepper value={draft.pages} min={1} max={10} onChange={(n) => setDraft({ ...draft, pages: n })} /></div>
+                <div className="sgoal"><div><b>{tr("Each day")}</b><small>{tr("from then on")}</small></div><HifzStepper value={draft.pages} onChange={(n) => setDraft({ ...draft, pages: n })} /></div>
                 <div className="sheet-actions">
                   <motion.button className="btn ghost" onClick={() => setAdding(null)} {...tap}>{tr("Cancel")}</motion.button>
                   <motion.button className="btn" onClick={addStep} {...tap}>{tr("Add to plan")}</motion.button>
@@ -148,6 +201,10 @@ function Objectives() {
           </AnimatePresence>
         </div>
       )}
+      {on(g, "juz") && <>
+        <div className="lab">{tr("Murājaʿa or reading")}</div>
+        <RevPlanEditor />
+      </>}
       {on(g, "walk") && (
         <div className="sgoal"><div><b>{tr("Steps")}</b><small>{tr("Daily minimum")}</small></div>
           <Stepper value={g.steps} min={1000} max={30000} step={500} onChange={(n) => set({ steps: n })} /></div>

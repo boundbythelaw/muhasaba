@@ -1,7 +1,7 @@
 import type { Difficulty } from "./types";
 import { MAX, MUSHAF_PAGES, PRAYERS, reasonOf, type Pillar } from "./constants";
 import { normalizeRamadan } from "./ramadan";
-import { GOALS_DEFAULT, goalPrefs, goalsOf, on, pagesFor } from "./goals";
+import { GOALS_DEFAULT, goalPrefs, goalsOf, LINES, on, pagesFor } from "./goals";
 import { todayKey } from "./dates";
 import { latePoints, RULES } from "./rules";
 import { tr } from "./i18n";
@@ -110,7 +110,7 @@ export function prayerPoints(d: DayLog, id: PrayerId) {
 /** Points for the pages memorised: the original 15 / 7 for 2 pages, otherwise in proportion to the day's goal. */
 export function memPoints(mem: number, goal: number) {
   if (goal === 2) return mem >= 2 ? 15 : mem === 1 ? 7 : 0;
-  return 15 * Math.min(1, Math.max(0, mem) / Math.max(1, goal));
+  return 15 * Math.min(1, Math.max(0, mem) / Math.max(1 / LINES, goal) + 1e-9);
 }
 
 /**
@@ -124,7 +124,7 @@ export function scoreDay(d: DayLog): Scores {
   const qParts: [boolean, number, number][] = [
     [on(g, "hifz"), memPoints(q.mem, g.pages), 15],
     [on(g, "preview"), q.preview ? 5 : 0, 5],
-    [on(g, "juz"), q.juz ? 5 : 0, 5],
+    [on(g, "juz"), q.juz ? 5 : 5 * Math.max(0, Math.min(1, q.revPart ?? 0)), 5],
     [on(g, "mulk"), (q.mulkSubh ? 2.5 : 0) + (q.mulkMaghrib ? 2.5 : 0), 5],
   ];
   const scale = (parts: [boolean, number, number][], full: number) => {
@@ -190,12 +190,30 @@ export function pagesGoal(days: Record<string, DayLog>, prefs: Prefs, k: string,
   return d ? 2 : pagesFor(prefs.goals ? goalPrefs(prefs) : GOALS_DEFAULT, k, done + 1);
 }
 
+/** "Pages 200–201", or with lines when the portion doesn't start and end on a page edge. */
+export function spanLabel(startLine: number, endLine: number) {
+  const a = Math.floor(startLine / LINES) + 1, la = (startLine % LINES) + 1;
+  const b = Math.floor((endLine - 1) / LINES) + 1, lb = ((endLine - 1) % LINES) + 1;
+  if (la === 1 && lb === LINES) return a === b ? tr("Page {p}", { p: a }) : tr("Pages {a}–{b}", { a, b });
+  if (a === b) return tr("Page {p}, lines {x}–{y}", { p: a, x: la, y: lb });
+  return tr("Page {a} line {x} → page {b} line {y}", { a, x: la, b, y: lb });
+}
+
+/** Today's portion. Works in lines underneath, so a goal of a few lines a day moves through the page. */
 export function portion(days: Record<string, DayLog>, prefs: Prefs, k: string) {
   const done = pagesBefore(days, prefs, k);
   const n = pagesGoal(days, prefs, k, done);
-  const from = Math.min(done + 1, MUSHAF_PAGES);
-  const to = Math.min(done + n, MUSHAF_PAGES);
-  return { done, from, to, n, previewFrom: Math.min(to + 1, MUSHAF_PAGES), previewTo: Math.min(to + n, MUSHAF_PAGES) };
+  const total = MUSHAF_PAGES * LINES;
+  const D = Math.min(Math.round(done * LINES), total - 1);
+  const E = Math.min(D + Math.max(1, Math.round(n * LINES)), total);
+  const P = Math.min(E + Math.max(1, Math.round(n * LINES)), total);
+  const from = Math.floor(D / LINES) + 1, to = Math.floor((E - 1) / LINES) + 1;
+  return {
+    done, from, to, n,
+    previewFrom: Math.min(Math.floor(E / LINES) + 1, MUSHAF_PAGES), previewTo: Math.floor((P - 1) / LINES) + 1,
+    label: spanLabel(D, E), previewLabel: E >= total ? spanLabel(D, E) : spanLabel(E, P),
+    lines: n < 1,
+  };
 }
 
 /** Standard Madinah mushaf: juz 1 = pages 1–21, then 20 pages per juz, juz 30 ends on 604. */
@@ -216,4 +234,4 @@ export function overallDiff(diffs: (Difficulty | null)[] | undefined): Difficult
 }
 /** Per-page difficulties for a day; days from before per-page rating repeat the day's one answer. */
 export const pageDiffs = (q: { mem: number; diff: Difficulty | null; diffs?: (Difficulty | null)[] }) =>
-  Array.from({ length: q.mem }, (_, i) => (q.diffs ? q.diffs[i] ?? null : q.diff));
+  Array.from({ length: Math.ceil(q.mem - 1e-9) }, (_, i) => (q.diffs ? q.diffs[i] ?? null : q.diff));

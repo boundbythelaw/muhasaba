@@ -17,6 +17,12 @@ export interface QuranLog {
   juz: boolean;
   /** Which juz the murājaʿa covered; tomorrow's suggestion continues from it. */
   revJuz?: number;
+  /** Murājaʿa: a different juz picked to start today's revision from. */
+  revStart?: number;
+  /** Murājaʿa: the last page of the last portion ticked (tomorrow carries on after it). */
+  revEnd?: number;
+  /** Share of today's murājaʿa done (0–1) when only some of it is ticked. */
+  revPart?: number;
   mulkSubh: boolean;
   mulkMaghrib: boolean;
   /** Music listened to the day before memorising: 0 none · 1 a little · 2 yes. */

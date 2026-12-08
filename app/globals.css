@@ -1363,3 +1363,21 @@ html:not([data-bg]) body {
 .topics-ed { display: flex; flex-direction: column; gap: 8px; }
 .tchip { display: inline-flex; align-items: center; gap: 6px; } .tchip button { border: none; background: none; color: inherit; opacity: .7; font-size: 11px; padding: 0 0 0 2px; }
 .tadd { display: flex; gap: 8px; } .tadd .inp { flex: 1; }
+
+/* ---------- v24: murājaʿa plans, ḥifẓ in lines ---------- */
+.portion .big.lines { font-size: clamp(19px, 5.4vw, 26px); line-height: 1.2; }
+.rev-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 2px 2px; }
+.rev-head b { font-size: 13px; letter-spacing: .01em; color: var(--muted); font-weight: 800; }
+.cyc { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+.cyc i { width: 9px; height: 9px; border-radius: 50%; background: var(--line); transition: background .2s, transform .2s; }
+.cyc i.part { background: linear-gradient(90deg, var(--accent) 50%, var(--line) 50%); }
+.cyc i.full { background: var(--accent); }
+.cyc i.now { box-shadow: 0 0 0 2px var(--card, var(--raised)), 0 0 0 3.5px var(--accent); transform: scale(1.1); }
+.murajaa2 .note { margin: 2px 0 0 44px; }
+.rev-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.murajaa2 .rev-links .linkbtn { margin-left: 44px; }
+.murajaa2 .rev-links .linkbtn + .linkbtn { margin-left: 0; }
+.revplan { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 10px; }
+.revplan .linkbtn { align-self: flex-start; font-size: 12px; }
+.stp .amt { min-width: 74px; text-align: center; white-space: nowrap; }
+.stp b.amt { font-size: 16px; }

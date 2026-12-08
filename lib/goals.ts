@@ -1,4 +1,5 @@
 import type { DayLog, Prefs } from "./types";
+import type { RevPrefs } from "./murajaa";
 
 /** Parts of the app that can be switched off. The scoring ones change what the 100 is made of. */
 export type Feature =
@@ -20,6 +21,8 @@ export interface GoalPrefs {
   steps: number;
   /** Productive hours that earn the full 20. */
   hours: number;
+  /** Murājaʿa / reading: what, and at what pace. */
+  rev?: RevPrefs;
 }
 
 /** The goals a day was counted with. Saved on the day, so changing your settings never rewrites past days. */
@@ -30,6 +33,13 @@ export const LEGACY: DayGoals = { off: [], pages: 2, steps: 8000, hours: 3 };
 export const GOALS_DEFAULT: GoalPrefs = { off: [], pages: 2, plan: [], steps: 8000, hours: 3 };
 
 export const goalPrefs = (p: Prefs): GoalPrefs => ({ ...GOALS_DEFAULT, ...(p.goals ?? {}) });
+
+/** Lines on a Madinah Mushaf page. */
+export const LINES = 15;
+/** Below a page the goal is counted in lines (3 lines = 0.2 page); from one page up, in whole pages. */
+export const roundPages = (n: number) => (n < 1 ? Math.max(1, Math.round(n * LINES)) / LINES : Math.max(1, Math.min(20, Math.round(n))));
+/** The ḥifẓ goals offered: 3, 5, 7, 10 lines, then 1 to 10 pages. */
+export const HIFZ_STEPS = [3 / LINES, 5 / LINES, 7 / LINES, 10 / LINES, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** Pages a day for a portion starting at `from` on date `k`, following the plan. */
 export function pagesFor(g: GoalPrefs, k: string, from: number) {
@@ -42,7 +52,7 @@ export function pagesFor(g: GoalPrefs, k: string, from: number) {
     const rank = s.page != null ? s.page : 0;
     if (rank >= best) { best = rank; n = s.pages; }
   }
-  return Math.max(1, Math.min(20, Math.round(n)));
+  return roundPages(n);
 }
 
 export const dayGoals = (g: GoalPrefs, k: string, from: number): DayGoals => ({ off: [...g.off], pages: pagesFor(g, k, from), steps: g.steps, hours: g.hours });

@@ -42,7 +42,7 @@ function nextUp(day: DayLog, scores: Scores, g: DayGoals, portionText: string, s
   const pts = (x: number, k: Pillar) => `+${fmt((x * scores.max[k]) / qMax(g, k) * 100 / outOf(scores))}`;
   if (on(g, "hifz") && day.quran.mem < g.pages) return { text: tr("Memorise {x}", { x: portionText }), pts: memPts(g.pages), target: "q" };
   if (on(g, "mulk") && !day.quran.mulkSubh) return { text: tr("Al-Mulk after Subh"), pts: pts(2.5, "q"), target: "q" };
-  if (on(g, "juz") && !day.quran.juz) return { text: tr("Read your juz"), pts: pts(5, "q"), target: "q" };
+  if (on(g, "juz") && !day.quran.juz) return { text: tr("Your murājaʿa"), pts: pts(5, "q"), target: "q" };
   if (on(g, "preview") && !day.quran.preview) return { text: tr("Preview tomorrow's pages"), pts: pts(5, "q"), target: "q" };
   if (on(g, "mulk") && !day.quran.mulkMaghrib) return { text: tr("Al-Mulk after Maghrib"), pts: pts(2.5, "q"), target: "q" };
   if (scores.max.w && scores.w < scores.max.w - 0.01) return { text: tr("Productive time"), pts: `+${fmt((scores.max.w - scores.w) * 100 / outOf(scores))}`, target: "w" };
@@ -67,7 +67,7 @@ export default function Hero({ onJump }: { onJump: (p: Pillar | "journal" | "c")
   let times: Record<string, Date> | null = null;
   try { times = mosqueDay(cur, prefs.prayerLoc, prefs.asr, prefs.mosque?.[prefs.prayerLoc.id], prefs.gender !== "f").times; } catch { times = null; }
   const goals = day.g ?? dayGoals(goalPrefs(prefs), cur, po.from);
-  const nu = nextUp(day, scores, goals, tr("pages {a}–{b}", { a: po.from, b: po.to }), (id) => !isTodayKey || !times || times[id].getTime() <= Date.now(), (id) => prayerName(id, cur, prefs.gender).en);
+  const nu = nextUp(day, scores, goals, po.label, (id) => !isTodayKey || !times || times[id].getTime() <= Date.now(), (id) => prayerName(id, cur, prefs.gender).en);
   const [hintSeen, setHintSeen] = useState(false);
   const t = todayKey();
   const isToday = cur === t;
