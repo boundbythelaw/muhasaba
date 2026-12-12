@@ -2971,42 +2971,138 @@ function buildYear() {
 }
 
 
-/* ------------------------------------------------------------------ Words of the day */
+/* ------------------------------------------------------------------ Language academy */
 
 /**
- * Words of the day (French & English) for becoming a better storyteller.
- * - "lesson": meaning, translation, an example and the useful forms of each word (French verbs conjugated
- *   in the day's tense and the main tenses; English irregular forms).
- * - "daily": strict grading of one sentence per word and a short story using the six words.
- * - "big": very strict grading of Sunday's long story using the week's words.
+ * The 365-day French & English storytelling academy. Each part of a lesson is its own short request so none
+ * runs past Apps Script's time limit; the app saves what comes back on the day and never asks twice.
  */
 function vocabAI(v) {
   if (!aiProvider()) throw new Error("No AI key set (Muhasaba menu → Set AI key…)");
-  const words = (v.words || []).map(function (x) { return (x.lang === "fr" ? "FR: " : "EN: ") + x.w; }).join(", ");
-  if (v.mode === "lesson") {
-    const prompt = [
-      "You are a demanding but warm language coach helping Mohamed, a young French- and English-speaking storyteller, enrich his vocabulary.",
-      "For each word below, give: part of speech; a precise meaning written in the word's own language (one short line); the translation in the other language; one vivid example sentence a storyteller would write (in the word's language); and its useful forms:",
-      "- French verbs: conjugate (je / il / nous) in the " + (v.tense || "passé composé") + ", plus the passé composé, imparfait and futur simple 3rd person singular. Mention être or avoir and any irregularity.",
-      "- English verbs: base, past, past participle, -ing. Adjectives: comparative or adverb if common. Nouns: plural if irregular, and a typical collocation.",
-      "Words: " + words,
-      'Reply with JSON only, no markdown: {"words":[{"w":"...","lang":"en|fr","pos":"...","meaning":"...","translation":"...","example":"...","forms":"..."}]}',
-    ].join("\n");
-    return parseJson(callAI(prompt, 4000));
-  }
-  const big = v.mode === "big";
-  const prompt = [
-    "You are a strict examiner of written French and English, grading Mohamed, who wants to become an excellent storyteller with rich vocabulary, solid structure and flawless French tenses.",
-    big ? "This is his weekly long story. It must use as many of this week's words as possible, correctly, inside a real narrative (setting, tension, turning point, resolution)." : "This is his daily exercise: one sentence per word, then a short story using the day's words.",
-    "Grade strictly, like a demanding teacher: do not inflate. A word only counts as used if it is used correctly and naturally (right meaning, right register, right construction). Conjugated or inflected forms count.",
-    "French tense of the day: " + (v.tense || "passé composé") + ". Check every French verb's tense, agreement (accord du participe passé, être/avoir), subjunctive triggers and concordance des temps. Explain each mistake briefly.",
-    "Also judge English grammar, word choice, rhythm and sentence variety" + (big ? ", and the story's structure, pacing and imagery." : "."),
-    "Words to use: " + words,
-    v.sentences ? "\nSentences:\n" + v.sentences : "",
-    "\nStory:\n" + (v.story || ""),
-    "",
-    "Give the score out of " + (big ? 20 : 10) + ". In \"better\", rewrite his story (or the weakest part if it is long) the way an excellent writer would, keeping his ideas and the target words. Write feedback in English, with French explanations for French mistakes.",
-    'Reply with JSON only, no markdown: {"score":0,"out":' + (big ? 20 : 10) + ',"verdict":"one honest sentence","used":[{"w":"...","ok":true,"note":"..."}],"corrections":[{"wrong":"...","right":"...","why":"..."}],"tenses":"what he did well or wrong with French tenses","structure":"' + (big ? "how the story is built" : "") + '","better":"...","tip":"one concrete thing to work on next"}',
-  ].join("\n");
-  return parseJson(callAI(prompt, 6000));
+  const P = LANG_PROMPTS[v.mode];
+  if (!P) throw new Error("Unknown request: " + v.mode);
+  const out = P(v);
+  return parseJson(callAI(LANG_ROLE + "\n\n" + out.prompt, out.tokens));
 }
+
+const LANG_ROLE = [
+  "You are the teacher of Mohamed, a 20-year-old French and English speaker who wants to become an eloquent, precise and captivating storyteller in both languages.",
+  "He can communicate, but struggles with finding words on the spot, building sentences, grammatical precision and storytelling. His French has weakened over the years, so French grammar and conjugation get extra care.",
+  "Be accurate above all: real meanings, correct conjugations, natural usage. Explain subtle differences between similar words instead of calling them interchangeable.",
+  "Reply with JSON only, no markdown, no text outside the JSON.",
+].join("\n");
+
+const LANG_PROMPTS = {
+  /** Rich entries for the day's words of one language. */
+  words: function (v) {
+    const fr = v.lang === "fr";
+    return { tokens: 7000, prompt: [
+      "Write a complete dictionary-and-coach entry for each of these " + (fr ? "French" : "English") + " words or expressions: " + v.words.join(", ") + ".",
+      "Lesson " + v.n + " of 365. Grammar focus today: " + (v.focus || "") + ".",
+      "For each: part of speech; level (B1, B2, C1 or C2); IPA; a simplified pronunciation an English or French speaker can read (say); definition in English (defEn) and in French (defFr); the best context-appropriate translation; synonyms with the nuance that separates each from the word; antonyms if any; 3–5 common collocations; word family; register (formal, neutral, informal, literary); common mistakes learners make; at least three example sentences; a conversational example; a literary storytelling example; an everyday or professional example.",
+      fr
+        ? "If it is a verb, add verb: group (1er, 2e, 3e), aux (avoir or être, and when it changes), pp (participe passé), ppr (participe présent), irregular true/false, reflexive (pronominal use or not), prep (prepositions it takes, e.g. « se confier à qqn »). If it is a noun or adjective, add noun: gender, article, plural, fem (feminine form for adjectives/nouns), agreement (the rule that applies), examples showing correct agreement."
+        : "If it is a verb, add verb: forms (base, 3rd person singular, past simple, past participle, present participle), irregular true/false, transitive (transitive/intransitive use), prep (associated prepositions), phrasal (relevant phrasal verbs), tenses: examples of the main tense-aspect forms where natural (present simple/continuous, past simple/continuous, present perfect, past perfect, future, conditional, passive), each with common: whether it's common in conversation.",
+      'Shape: {"entries":[{"w":"...","lang":"' + v.lang + '","pos":"","level":"","ipa":"","say":"","defEn":"","defFr":"","translation":"","synonyms":[{"w":"","nuance":""}],"antonyms":[],"collocations":[],"family":[],"register":"","mistakes":"","examples":["","",""],"conversation":"","literary":"","everyday":"","verb":{},"noun":{}}]}',
+      "Omit verb or noun when they don't apply. Keep each field concise.",
+    ].join("\n") };
+  },
+  /** Full conjugation of one French verb. */
+  conj: function (v) {
+    return { tokens: 6000, prompt: [
+      "Give the complete conjugation of the French verb « " + v.verb + " » (if it is pronominal, conjugate it with its pronouns).",
+      "Tenses, in this order, each with 6 forms (je, tu, il/elle, nous, vous, ils/elles; impératif: the 3 persons that exist): Présent, Imparfait, Passé composé, Plus-que-parfait, Passé simple, Passé antérieur, Futur simple, Futur antérieur, Conditionnel présent, Conditionnel passé, Subjonctif présent, Subjonctif passé, Subjonctif imparfait, Subjonctif plus-que-parfait, Impératif présent, Impératif passé (if it exists).",
+      "For each tense, one short line in French on when it is used (use). Then 4 example pairs contrasting tenses with this verb (contrast), e.g. imparfait vs passé composé.",
+      'Shape: {"verb":"","tenses":[{"name":"","use":"","forms":["",""]}],"contrast":["",""]}',
+    ].join("\n") };
+  },
+  /** The grammar lesson of the day for one language. */
+  grammar: function (v) {
+    const fr = v.lang === "fr";
+    return { tokens: 4000, prompt: [
+      fr ? "Write today's French grammar lesson, in French (add a short English summary in \"en\" only if it helps). Month theme: " + v.theme + ". Today's point: « " + v.point + " »."
+         : "Write today's English grammar lesson, in clear English. Today's point: " + v.point + ". Prefer natural English over complicated sentences.",
+      "Cover: what it means; how it is formed; when it is used; when it should NOT be used; exceptions; common mistakes (especially those a " + (fr ? "francophone who has lost practice" : "French speaker") + " makes); differences from similar constructions; 3 examples in conversation; 3 examples in storytelling.",
+      "Use these words in some examples if natural: " + (v.words || []).join(", ") + ".",
+      'Shape: {"title":"","meaning":"","form":"","when":"","whenNot":"","exceptions":"","mistakes":"","versus":"","conversation":["","",""],"story":["","",""],"en":""}',
+    ].join("\n") };
+  },
+  /** Exercises with one right answer (checked instantly) and open ones (checked by you, the AI). */
+  exercises: function (v) {
+    return { tokens: 6000, prompt: [
+      "Write today's exercises. English words: " + v.en.join(", ") + ". French words: " + v.fr.join(", ") + ".",
+      "French grammar point: " + v.frPoint + ". English grammar point: " + v.enPoint + ".",
+      v.weak && v.weak.length ? "He has repeatedly struggled with these, so work some of them in: " + v.weak.join(" | ") + "." : "",
+      "1. recall: 6 items, one per word: a definition in the word's language that does NOT contain the word; answer = the word exactly.",
+      "2. blanks: 6 sentences (3 English, 3 French) each with one ___ where a day's word goes in the right form (conjugated, agreed, plural). answer = the exact form; alts = other fully correct forms; hint = the base word.",
+      "3. conj: 6 French conjugation items mixing today's French verbs (if any) and common irregular, pronominal and être verbs, in tenses linked to the grammar point. Each: verb (infinitive), person, tense, a short context sentence, answer (exact form including the pronoun and auxiliary, e.g. « elle s'est levée »), alts.",
+      "4. open: one task for each of these, in the language given: " + v.open.map(function (o) { return o.k + " (" + o.lang + ")"; }).join(", ") + ".",
+      "Open task types: transform = rewrite a short paragraph in another tense (in French, e.g. present → past narrative with imparfait, passé composé and plus-que-parfait); correct = 3 sentences with deliberate mistakes to find, fix and explain; expand = a short plain sentence to enrich with description, subordinate clauses and precise words; combine = 3–4 short sentences to merge into one natural sentence; restructure = one idea to rewrite as conversational, professional, formal, literary, concise and persuasive; translate = a short passage into the other language (meaning and naturalness matter, not word-for-word); connect = ideas to link with connectors of cause, consequence, opposition, concession, comparison, chronology, conclusion; paragraph = 4–5 ideas to arrange into a structured paragraph; free = write an original paragraph using the day's words and grammar point.",
+      "Each open task: instruction (what to do, short) and prompt (the material to work on). Use the day's words where natural.",
+      'Shape: {"recall":[{"id":"r1","lang":"en","def":"","answer":""}],"blanks":[{"id":"b1","lang":"en","text":"... ___ ...","answer":"","alts":[],"hint":""}],"conj":[{"id":"c1","verb":"","person":"","tense":"","context":"","answer":"","alts":[]}],"open":[{"id":"o1","type":"","lang":"","instruction":"","prompt":""}]}',
+    ].join("\n") };
+  },
+  /** Model stories, the writing tasks, the storytelling technique and the speaking practice. */
+  stories: function (v) {
+    return { tokens: 6000, prompt: [
+      "Write one original model story in English and one in French. Genre: " + v.genre + ". Length each: " + v.len[0] + "–" + v.len[1] + " words.",
+      "The English story must naturally use: " + v.en.join(", ") + ". The French story must naturally use: " + v.fr.join(", ") + ". Mark each target word with **double asterisks** where it appears.",
+      "Show today's grammar: French « " + v.frPoint + " », English " + v.enPoint + ". Clear beginning, progression and ending." + (v.old && v.old.length ? " Reuse a few earlier words naturally: " + v.old.join(", ") + "." : ""),
+      "Then write task.en and task.fr: a DIFFERENT scenario for him to write his own story with the same three words of that language (a few sentences, no model answer).",
+      "Storytelling technique of the day: " + v.technique + ". Explain it briefly (explain), show a short example (example), and give a practical exercise (exercise).",
+      "Speaking practice for each language: shadow = 3 sentences from the model story to repeat aloud right after hearing them; readAloud = a short passage to read aloud; topic = a spontaneous speaking topic for " + v.mins[0] + "–" + v.mins[1] + " minutes; challenge = a timed storytelling challenge using the day's words.",
+      'Shape: {"model":{"en":{"title":"","genre":"","text":""},"fr":{"title":"","genre":"","text":""}},"task":{"en":"","fr":""},"technique":{"name":"","explain":"","example":"","exercise":""},"speak":{"shadow":{"en":["","",""],"fr":["","",""]},"readAloud":{"en":"","fr":""},"topic":{"en":"","fr":""},"challenge":{"en":"","fr":""}}}',
+    ].join("\n") };
+  },
+  /** Check one open exercise answer. */
+  check: function (v) {
+    return { tokens: 2500, prompt: [
+      "Check his answer to this " + (v.lang === "fr" ? "French" : "English") + " exercise (" + v.type + ").",
+      "Instruction: " + v.instruction, "Material: " + v.prompt, "His answer: " + v.answer,
+      "Score out of 10, strictly but fairly: never penalise simple language just because it is simple; reward precision, clarity and natural expression. Separate real errors (kind: error) from optional style improvements (kind: style).",
+      "Give the corrected version (corrected), a short explanation of the main points (explain), and a more natural or more elegant version (better). Explanations of French mistakes in French.",
+      'Shape: {"score":0,"ok":true,"corrected":"","explain":"","better":"","mistakes":[{"wrong":"","right":"","why":"","kind":"error"}]}',
+    ].join("\n") };
+  },
+  /** Strict grading of a story out of 100. */
+  grade: function (v) {
+    return { tokens: 6000, prompt: [
+      "Grade his " + (v.lang === "fr" ? "French" : "English") + " story strictly out of 100. Do not inflate. Never penalise simple language merely for being simple: reward precision, clarity and appropriate expression.",
+      "Rubric: grammar (grammar and conjugation) /25, vocab (accuracy and richness) /20, sentences (sentence construction) /20, structure (narrative structure and buildup) /15, coherence (coherence and transitions) /10, style (style and originality) /5, spelling (spelling and punctuation) /5.",
+      "Task: " + v.task, "Words he had to use: " + (v.words || []).join(", ") + (v.grammar ? ". Grammar to show: " + v.grammar : "") + ".",
+      v.previous ? "This is a revision. His previous score was " + v.previous + "/100: grade the new version on its own merits." : "",
+      "His story:\n" + v.text,
+      "Give: total, cats (the 7 scores), verdict (one honest sentence), mistakes (every real grammatical mistake with the exact wrong text, the correction and why; mark optional style improvements as kind \"style\"), words (each target word: used correctly or not, with a note), natural (more natural alternatives for clumsy phrases), sophisticated (more sophisticated alternatives where appropriate), polished (his story rewritten, keeping his meaning), weaknesses (recurring weaknesses you notice), followUp (2–3 personalised follow-up exercises). Explanations of French mistakes in French.",
+      'Shape: {"total":0,"cats":{"grammar":0,"vocab":0,"sentences":0,"structure":0,"coherence":0,"style":0,"spelling":0},"verdict":"","mistakes":[{"wrong":"","right":"","why":"","kind":"error"}],"words":[{"w":"","ok":true,"note":""}],"natural":[],"sophisticated":[],"polished":"","weaknesses":[],"followUp":[]}',
+    ].join("\n") };
+  },
+  /** Sunday's examination. */
+  exam: function (v) {
+    return { tokens: 6000, prompt: [
+      "Write this week's Sunday examination (week " + v.week + "). This week's English words: " + v.en.join(", ") + ". French words: " + v.fr.join(", ") + ".",
+      "Grammar studied this week: French « " + v.frPoints.join(" », « ") + " »; English " + v.enPoints.join("; ") + ". Storytelling techniques: " + v.techniques.join(", ") + ".",
+      v.weak && v.weak.length ? "Include some of his recurring weak points: " + v.weak.join(" | ") + "." : "",
+      "1. recall: 10 definitions (mixed languages) → the exact word. 2. conj: 8 French conjugation items (verb, person, tense, context, answer, alts). 3. correction: 6 sentences (mixed) each with mistakes; answer = the corrected sentence. 4. building: 4 sentence-building tasks (mixed) using several of the week's words.",
+      "5. story: an original storytelling prompt for each language (different prompts), requiring a selection of 8–12 of the week's words of that language (words) and 2–3 grammatical constructions (grammar); length " + v.len[0] + "–" + v.len[1] + " words (min, max). Do not force unnatural vocabulary.",
+      "6. oral: an oral storytelling challenge for each language.",
+      'Shape: {"recall":[{"id":"er1","lang":"en","def":"","answer":""}],"conj":[{"id":"ec1","verb":"","person":"","tense":"","context":"","answer":"","alts":[]}],"correction":[{"id":"ex1","lang":"fr","wrong":"","answer":""}],"building":[{"id":"eb1","lang":"en","prompt":""}],"story":{"en":{"prompt":"","words":[],"grammar":[],"min":0,"max":0},"fr":{"prompt":"","words":[],"grammar":[],"min":0,"max":0}},"oral":{"en":"","fr":""}}',
+    ].join("\n") };
+  },
+  /** Feedback on a spoken answer from its transcript. */
+  speech: function (v) {
+    return { tokens: 3000, prompt: [
+      "Here is the machine transcript of him speaking " + (v.lang === "fr" ? "French" : "English") + " for about " + (v.secs ? Math.round(v.secs) + " seconds" : "a while") + ". Task: " + (v.task || "spontaneous speaking") + ".",
+      "Transcript: " + v.transcript,
+      "From the transcript only (you cannot hear pronunciation, so do not judge it): list repeated words, filler words (euh, genre, du coup, voilà, like, um, you know…), grammatical errors with corrections, unnatural phrasing with better versions, and signs of long hesitation (broken sentences, restarts). Then a short encouraging summary with one thing to work on.",
+      'Shape: {"repeated":[],"fillers":[],"errors":[{"wrong":"","right":"","why":""}],"unnatural":[],"hesitations":"","summary":""}',
+    ].join("\n") };
+  },
+  /** A replacement for a word he already masters. */
+  swap: function (v) {
+    return { tokens: 600, prompt: [
+      "He already masters the " + (v.lang === "fr" ? "French" : "English") + " word « " + v.w + " ». The other words of that lesson are: " + (v.others || []).join(", ") + ".",
+      "Suggest one replacement word or expression in the same language, from the same theme, slightly harder (C1–C2), useful for storytelling, not one of these: " + (v.avoid || []).join(", ") + ". Include its IPA.",
+      'Shape: {"w":"","ipa":""}',
+    ].join("\n") };
+  },
+};
