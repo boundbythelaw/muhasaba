@@ -118,6 +118,8 @@ export interface DayLog {
   u?: number;
   /** Friday extras. */
   jumua?: import("./bonus").JumuaLog;
+  /** Words of the day: what you wrote and how it was graded. */
+  vocab?: import("./vocab").VocabLog;
   /** Ramadan: fast, tarāwīḥ, khatm pages, ṣadaqah, Laylat al-Qadr duʿāʾ. */
   ram?: import("./ramadan").RamadanLog;
   /** The goals this day is counted with (missing = the original ones). */
@@ -125,6 +127,8 @@ export interface DayLog {
 }
 
 export interface Prefs {
+  /** Words of the day: the date of day 1 of the year-long list. */
+  vocabStart?: string;
   basePage: number;
   baseDate: string;
   lang: import("./i18n").Lang;

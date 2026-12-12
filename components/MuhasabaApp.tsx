@@ -22,6 +22,7 @@ import SalahCard from "./SalahCard";
 import WalkCard from "./WalkCard";
 import BonusCard from "./BonusCard";
 import WorkCard from "./WorkCard";
+import VocabCard from "./VocabCard";
 import CheckinCard, { CheckinNudge } from "./CheckinCard";
 import { UploadPill } from "./Photos";
 import { useCalendarSync } from "./CalendarCard";
@@ -109,6 +110,7 @@ function Shell() {
               {feat("jumua") && <JumuaCard />}
               {(["hifz", "preview", "juz", "mulk", "tathbit"] as const).some(feat) && <QuranCard />}
               {feat("work") && <WorkCard />}
+              {feat("words") && <VocabCard />}
               {(feat("walk") || feat("workout")) && <WalkCard />}
               {feat("bonus") && <BonusCard />}
               {feat("dhikr") && <DhikrCard />}

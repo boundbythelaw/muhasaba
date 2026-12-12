@@ -173,6 +173,11 @@ function doPost(e) {
     try { return json(Object.assign({ ok: true }, askDays(body.ask))); }
     catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
   }
+  // Words of the day: explanations and strict grading by your own AI key. Only reads: no lock.
+  if (body.vocab) {
+    try { return json({ ok: true, data: vocabAI(body.vocab) }); }
+    catch (err) { return json({ ok: false, error: String(err && err.message ? err.message : err) }); }
+  }
   // The coming Sunnah days, for the heads-up emails: just stored.
   if (body.special) {
     try {
@@ -2963,4 +2968,45 @@ function buildYear() {
   sh.setRowHeights(4, 7, 16);
   sh.getRange(12, 2).setValue(ctx.fr ? "Survolez une case pour voir la date et le score." : "Hover a square to see its date and score.").setFontSize(9).setFontColor("#8A86A6");
   return true;
+}
+
+
+/* ------------------------------------------------------------------ Words of the day */
+
+/**
+ * Words of the day (French & English) for becoming a better storyteller.
+ * - "lesson": meaning, translation, an example and the useful forms of each word (French verbs conjugated
+ *   in the day's tense and the main tenses; English irregular forms).
+ * - "daily": strict grading of one sentence per word and a short story using the six words.
+ * - "big": very strict grading of Sunday's long story using the week's words.
+ */
+function vocabAI(v) {
+  if (!aiProvider()) throw new Error("No AI key set (Muhasaba menu → Set AI key…)");
+  const words = (v.words || []).map(function (x) { return (x.lang === "fr" ? "FR: " : "EN: ") + x.w; }).join(", ");
+  if (v.mode === "lesson") {
+    const prompt = [
+      "You are a demanding but warm language coach helping Mohamed, a young French- and English-speaking storyteller, enrich his vocabulary.",
+      "For each word below, give: part of speech; a precise meaning written in the word's own language (one short line); the translation in the other language; one vivid example sentence a storyteller would write (in the word's language); and its useful forms:",
+      "- French verbs: conjugate (je / il / nous) in the " + (v.tense || "passé composé") + ", plus the passé composé, imparfait and futur simple 3rd person singular. Mention être or avoir and any irregularity.",
+      "- English verbs: base, past, past participle, -ing. Adjectives: comparative or adverb if common. Nouns: plural if irregular, and a typical collocation.",
+      "Words: " + words,
+      'Reply with JSON only, no markdown: {"words":[{"w":"...","lang":"en|fr","pos":"...","meaning":"...","translation":"...","example":"...","forms":"..."}]}',
+    ].join("\n");
+    return parseJson(callAI(prompt, 4000));
+  }
+  const big = v.mode === "big";
+  const prompt = [
+    "You are a strict examiner of written French and English, grading Mohamed, who wants to become an excellent storyteller with rich vocabulary, solid structure and flawless French tenses.",
+    big ? "This is his weekly long story. It must use as many of this week's words as possible, correctly, inside a real narrative (setting, tension, turning point, resolution)." : "This is his daily exercise: one sentence per word, then a short story using the day's words.",
+    "Grade strictly, like a demanding teacher: do not inflate. A word only counts as used if it is used correctly and naturally (right meaning, right register, right construction). Conjugated or inflected forms count.",
+    "French tense of the day: " + (v.tense || "passé composé") + ". Check every French verb's tense, agreement (accord du participe passé, être/avoir), subjunctive triggers and concordance des temps. Explain each mistake briefly.",
+    "Also judge English grammar, word choice, rhythm and sentence variety" + (big ? ", and the story's structure, pacing and imagery." : "."),
+    "Words to use: " + words,
+    v.sentences ? "\nSentences:\n" + v.sentences : "",
+    "\nStory:\n" + (v.story || ""),
+    "",
+    "Give the score out of " + (big ? 20 : 10) + ". In \"better\", rewrite his story (or the weakest part if it is long) the way an excellent writer would, keeping his ideas and the target words. Write feedback in English, with French explanations for French mistakes.",
+    'Reply with JSON only, no markdown: {"score":0,"out":' + (big ? 20 : 10) + ',"verdict":"one honest sentence","used":[{"w":"...","ok":true,"note":"..."}],"corrections":[{"wrong":"...","right":"...","why":"..."}],"tenses":"what he did well or wrong with French tenses","structure":"' + (big ? "how the story is built" : "") + '","better":"...","tip":"one concrete thing to work on next"}',
+  ].join("\n");
+  return parseJson(callAI(prompt, 6000));
 }

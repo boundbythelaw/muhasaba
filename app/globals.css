@@ -1409,3 +1409,50 @@ html:not([data-bg]) body {
 .ht-big[lang="ar"] { font-family: var(--f-arabic); font-weight: 700; }
 .ht-where { text-align: center; color: var(--muted); font-size: 14px; margin: 8px 0 0; }
 .ht-where span { font-family: var(--f-arabic); font-size: 17px; color: var(--ink); }
+
+/* ---------- v26: words of the day ---------- */
+.v-badge { font-weight: 800; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.v-badge small { opacity: .6; font-weight: 600; }
+.v-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+.v-meta .pill { font-size: 12px; cursor: default; }
+.v-cols { display: grid; grid-template-columns: 1fr; gap: 12px; }
+@media (min-width: 560px) { .v-cols { grid-template-columns: 1fr 1fr; } }
+.vw { padding: 9px 11px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); margin-top: 6px; }
+.vw-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.vw-top b { font-size: 17px; font-family: var(--f-display); }
+.ipa { color: var(--muted); font-size: 13px; font-family: ui-serif, Georgia, serif; }
+.vw-say { margin-left: auto; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised, var(--surface)); font-size: 14px; }
+.vw-dict { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); text-decoration: none; font-weight: 700; }
+.vw-info { overflow: hidden; font-size: 13.5px; line-height: 1.45; }
+.vw-info p { margin: 6px 0 0; }
+.vw-tr { color: var(--muted); }
+.vw-ex { font-style: italic; }
+.vw-forms { color: var(--muted); font-size: 12.5px; }
+.v-ex { display: flex; flex-direction: column; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--line); margin-top: 4px; }
+.v-ex .note { margin: 0; }
+.v-text { width: 100%; resize: vertical; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 11px 12px; font: inherit; font-size: 15px; line-height: 1.5; }
+.v-text:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.v-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.v-chips span { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.v-chips span.on { border-color: var(--good); color: var(--good); background: color-mix(in srgb, var(--good) 10%, transparent); }
+.v-chips span.bad { border-color: var(--bad, #d9534f); color: var(--bad, #d9534f); }
+.v-sunday { background: color-mix(in srgb, var(--accent) 6%, transparent); border-radius: 16px; padding: 10px; border-top: 0; }
+.v-grade { border-radius: 16px; padding: 12px; border: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
+.v-grade.good { border-color: var(--good); } .v-grade.mid { border-color: var(--warn); } .v-grade.low { border-color: var(--bad, #d9534f); }
+.vg-head { display: flex; align-items: center; gap: 12px; }
+.vg-head b { font-family: var(--f-display); font-size: 30px; }
+.vg-head b small { font-size: 15px; color: var(--muted); }
+.vg-head span { font-size: 14px; line-height: 1.35; }
+.vg-notes, .vg-corr { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.45; }
+.vg-corr li small { display: block; color: var(--muted); }
+.vg-corr s { color: var(--bad, #d9534f); }
+.vg-sec p { margin: 2px 0 0; font-size: 13.5px; line-height: 1.45; }
+.vg-tip { margin: 0; font-size: 14px; font-weight: 600; }
+.vg-better { margin: 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; padding: 10px; border-radius: 12px; background: color-mix(in srgb, var(--good) 8%, var(--surface)); overflow: hidden; }
+.v-review { display: flex; flex-direction: column; gap: 6px; }
+.v-rv { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.v-rv small { color: var(--muted); }
+.v-rv.ok { border-color: var(--good); } .v-rv.miss { border-color: var(--warn); }
+.v-rv-btns { display: flex; align-items: center; gap: 6px; }
+.v-rv-btns .vw-say { margin-left: 0; }
+.v-rv-st { font-weight: 800; width: 24px; text-align: center; }

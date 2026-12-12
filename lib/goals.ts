@@ -8,7 +8,7 @@ export type Feature =
   | "walk" | "workout" // Health pillar
   | "tathbit" | "music" | "khushu" // extra questions
   | "bonus" | "dhikr" | "checkin" | "sc" | "shukr" // other cards
-  | "ramadan" | "jumua" | "sunnah" | "tadabbur";
+  | "ramadan" | "jumua" | "sunnah" | "tadabbur" | "words";
 
 /** A change of ḥifẓ pace: from a page (once your portion starts there) or from a date. */
 export interface HifzStep { page?: number; date?: string; pages: number }

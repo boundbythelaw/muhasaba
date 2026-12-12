@@ -33,6 +33,7 @@ const GROUPS: Group[] = [
     { f: "workout", name: "Home workout", pts: "5" },
   ] },
   { title: "Productivity", items: [{ f: "work", name: "Productive time", pts: "20" }] },
+  { title: "Learning", items: [{ f: "words", name: "Words of the day", sub: "French & English: 3 + 3 a day, writing, a big story on Sundays" }] },
   { title: "Salah", items: [{ f: "khushu", name: "Khushūʿ questions", sub: "After each prayer" }] },
   { title: "Sunnah", items: [
     { f: "jumua", name: "Jumuʿah card", sub: "Fridays: ghusl, al-Kahf, ṣalawāt, the last hour" },
