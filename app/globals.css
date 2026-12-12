@@ -1381,3 +1381,31 @@ html:not([data-bg]) body {
 .revplan .linkbtn { align-self: flex-start; font-size: 12px; }
 .stp .amt { min-width: 74px; text-align: center; white-space: nowrap; }
 .stp b.amt { font-size: 16px; }
+
+/* ---------- v25: pausable ḥifẓ timer, test levels ---------- */
+.htimer { border: 1px dashed var(--line); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.htimer.run { border-style: solid; border-color: var(--accent); background: var(--accent-soft); }
+.htimer.paused { border-style: solid; border-color: var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+.htm-top { display: flex; align-items: center; gap: 12px; }
+.htimer .clock { font-family: var(--f-display); font-weight: 700; font-size: 28px; min-width: 96px; font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 8px; }
+.htimer .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--warn); }
+.htimer .txt { flex: 1; min-width: 0; font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.htimer .btn.wide { width: 100%; }
+.htm-btns { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+.htm-btns .btn { padding-left: 6px; padding-right: 6px; white-space: nowrap; }
+.htm-btns .btn:disabled { opacity: .45; }
+.htm-laps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.htm-laps li { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+.htm-laps li b { font-weight: 700; }
+.ht-levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.ht-levels .ht-opt { padding: 10px; }
+.ht-levels .ht-opt small { display: block; font-size: 11.5px; line-height: 1.3; margin-top: 2px; }
+.ht-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ht-choice { font-family: var(--f-arabic); font-size: 22px; padding: 14px 8px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); transition: background .2s, border-color .2s, opacity .2s; }
+.ht-choice.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--surface)); }
+.ht-choice.wrong { border-color: var(--bad, #d9534f); background: color-mix(in srgb, var(--bad, #d9534f) 12%, var(--surface)); }
+.ht-choice.dim { opacity: .45; }
+.ht-big { font-family: var(--f-display); font-weight: 800; font-size: clamp(32px, 9vw, 44px); text-align: center; padding: 22px 12px; border-radius: 20px; background: var(--surface); border: 1px solid var(--line); }
+.ht-big[lang="ar"] { font-family: var(--f-arabic); font-weight: 700; }
+.ht-where { text-align: center; color: var(--muted); font-size: 14px; margin: 8px 0 0; }
+.ht-where span { font-family: var(--f-arabic); font-size: 17px; color: var(--ink); }

@@ -19,6 +19,8 @@ export interface QuranLog {
   revJuz?: number;
   /** Murājaʿa: a different juz picked to start today's revision from. */
   revStart?: number;
+  /** Minutes each page took, from the timer's "page done" taps. */
+  pageMin?: number[];
   /** Murājaʿa: the last page of the last portion ticked (tomorrow carries on after it). */
   revEnd?: number;
   /** Share of today's murājaʿa done (0–1) when only some of it is ticked. */
@@ -172,8 +174,15 @@ export interface MosqueTimes {
 
 export interface RunningTimer {
   day: string;
+  /** When the current stretch started (after a pause, when it resumed). */
   start: number;
   topic?: string;
+  /** Time banked before the last pause (ms). */
+  acc?: number;
+  /** Set while paused (when the pause began). */
+  paused?: number;
+  /** Ḥifẓ: time on the clock (ms) at each "page done". */
+  laps?: number[];
 }
 
 export interface Timers {

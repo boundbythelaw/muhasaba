@@ -9,13 +9,12 @@ import { useStore } from "@/lib/store";
 import { useFeat } from "@/lib/useFeat";
 import { goalPrefs, LINES, on } from "@/lib/goals";
 import type { Difficulty, QuranLog } from "@/lib/types";
-import TimerBar from "./TimerBar";
 import { HifzTestRow } from "./HifzTest";
 import { useJuzStory } from "./Stories";
-import Tadabbur from "./Tadabbur";
+import HifzTimer from "./HifzTimer";
 import { CardShell, CheckRow, Pill, Segmented, tap } from "./ui";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { revPlan, revPrefs, sameRange, type RevItem } from "@/lib/murajaa";
+import { cycleSummary, revPlan, revPrefs, sameRange, type RevItem } from "@/lib/murajaa";
 import { openSettings } from "@/lib/look";
 import { shortDate } from "@/lib/dates";
 import { AnimatedNumber, Disclose } from "./ui";
@@ -101,21 +100,8 @@ export default function QuranCard() {
       </div>
 
       {(isToday || running) && (
-        <Disclose label={running ? tr("⏱ Timer running") : tr("⏱ Time your ḥifẓ")} open={!!running}>
-        <TimerBar
-          start={running?.start ?? null}
-          idleText="Time your memorisation. It fills in the minutes for you."
-          runText={N === 2 ? tr("Memorising… tap Done when both pages are solid.") : tr("Memorising… tap Done when your pages are solid.")}
-          startLabel="Start" stopLabel="Done"
-          onStart={() => { setTimers((t) => ({ ...t, hifz: { day: cur, start: Date.now() } })); haptic(15); toast(tr("Bismillāh. Timer running.")); }}
-          onStop={(e) => {
-            const start = timers.hifz?.start ?? Date.now();
-            const m = Math.max(1, Math.round((Date.now() - start) / 60000));
-            setTimers((t) => { delete t.hifz; return t; });
-            update((d) => { d.quran.minutes = (d.quran.minutes ?? 0) + m; if (!d.quran.mem) d.quran.mem = N; }, e, false, { noConfirm: true });
-            toast(N === 2 ? tr("{m} min logged. Switch to 1 page if you only got one.", { m }) : tr("{m} min logged.", { m }));
-          }}
-        />
+        <Disclose label={running ? (running.paused ? tr("⏸ Timer paused") : tr("⏱ Timer running")) : tr("⏱ Time your ḥifẓ")} open={!!running}>
+        <HifzTimer unit={unit} firstPage={po.from} />
         </Disclose>
       )}
 
@@ -155,7 +141,6 @@ export default function QuranCard() {
 
       </>}
       {feat("hifz") && <HifzTestRow />}
-      {feat("tadabbur") && <Tadabbur />}
       {(feat("preview") || feat("juz")) && <div className="checks">
         {feat("preview") && <CheckRow on={q.preview} title={tr("Previewed tomorrow's pages")} sub={po.previewLabel} points={pts(5)} onToggle={toggle("preview")} />}
         {feat("juz") && <MurajaaRow pts={pts(5)} />}
@@ -366,12 +351,15 @@ function MurajaaRow({ pts = 5 }: { pts?: number }) {
         const sub = whole
           ? `${it.surahs?.[0] ?? ""}${it.partial ? "" : ` → ${it.surahs?.[1] ?? ""}`} · ${tr("pages {a}–{b}", { a: it.from, b: it.to })}${it.partial ? ` (${tr("memorised part")})` : ""}`
           : it.surahs?.[0];
-        return <CheckRow key={`${it.from}-${it.to}`} on={isDone(it)} title={title} sub={sub} points={each} onToggle={(e) => toggle(it, e)} />;
+        const sub2 = it.ahead ? `${sub ?? ""} · ${tr("as far as you've memorised")}` : sub;
+        return <CheckRow key={`${it.from}-${it.to}`} on={isDone(it)} title={title} sub={sub2} points={each} onToggle={(e) => toggle(it, e)} />;
       })}
       {c && (
         <p className="note">{reading
           ? tr("The whole Qur'an in {n} days. Next khatm starts {d}.", { n: c.of, d: shortDate(c.next) })
-          : tr("Everything you've memorised (juz 1–{j}) every {n} days, the longer days first. Next round starts {d}.", { j: lastJuzOf, n: c.of, d: shortDate(c.next) })}</p>
+          : plan.forecast && plan.forecast.reach > plan.forecast.at
+            ? tr("You started this round at page {a}. Keeping to your ḥifẓ plan, you'll reach page {b} (juz {j}) by {e}, so the round covers juz 1–{j}: {s}. Next round starts {d}.", { a: plan.forecast.at, b: plan.forecast.reach, j: lastJuzOf, e: shortDate(c.end), s: cycleSummary(plan.scope, c.of, true), d: shortDate(c.next) })
+            : tr("Everything you've memorised (juz 1–{j}) every {n} days, the longer days first. Next round starts {d}.", { j: lastJuzOf, n: c.of, d: shortDate(c.next) })}</p>
       )}
       <div className="rev-links">
         {r.by === "juz" && plan.lastJuz && plan.lastJuz > 1 && (

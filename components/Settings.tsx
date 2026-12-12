@@ -5,7 +5,7 @@ import { PILLAR_NAME, type Pillar } from "@/lib/constants";
 import { addDays, todayKey } from "@/lib/dates";
 import { haptic, toast } from "@/lib/fx";
 import { goalPrefs, HIFZ_STEPS, LINES, on, pagesFor, type Feature, type GoalPrefs, type HifzStep } from "@/lib/goals";
-import { cycleSummary, revPrefs, type RevPrefs } from "@/lib/murajaa";
+import { cycleSummary, projectPages, revPrefs, type RevPrefs } from "@/lib/murajaa";
 import { num, tr } from "@/lib/i18n";
 import { blankDay, pagesBefore, scoreDay } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
@@ -37,7 +37,6 @@ const GROUPS: Group[] = [
   { title: "Sunnah", items: [
     { f: "jumua", name: "Jumuʿah card", sub: "Fridays: ghusl, al-Kahf, ṣalawāt, the last hour" },
     { f: "sunnah", name: "Sunnah days", sub: "ʿArafah, ʿĀshūrāʾ, white days, Mondays & Thursdays…" },
-    { f: "tadabbur", name: "Ayah to reflect on", sub: "One ayah from your pages, with its meaning" },
     { f: "ramadan", name: "Ramadan mode", sub: "Turns on by itself on 1 Ramaḍān" },
   ] },
   { title: "Other cards", items: [
@@ -95,7 +94,9 @@ export function RevPlanEditor() {
   // Any change starts a new round today, from juz 1.
   const set = (p: Partial<RevPrefs>) => { setPrefs({ goals: { ...g, rev: { ...r, ...p, start: t } } }); haptic(8); };
   const lim = REV_N[r.by];
-  const scope = r.src === "all" ? 604 : memorised;
+  // A round starting today covers what the ḥifẓ plan takes you to by its last day.
+  const fc = r.by === "days" && r.src === "mem" ? projectPages(days, prefs, t, Math.max(1, r.n)) : null;
+  const scope = r.src === "all" ? 604 : fc ? fc.reach : memorised;
   return (
     <div className="revplan">
       <div className="lab">{tr("What you read")}</div>
@@ -106,7 +107,7 @@ export function RevPlanEditor() {
         options={[{ value: "days", label: "Every N days" }, { value: "juz", label: "Juz a day" }, { value: "pages", label: "Pages a day" }, { value: "min", label: "Minutes" }]} />
       <div className="sgoal">
         <div><b>{r.by === "days" ? (r.src === "all" ? tr("Finish the Qur'an every") : tr("Revise all of it every")) : r.by === "min" ? tr("Minutes a day") : r.by === "juz" ? tr("Juz a day") : tr("Pages a day")}</b>
-          <small>{r.by === "days" ? cycleSummary(scope, r.n) : r.by === "min" ? tr("Tick it once you've read") : tr("Carries on from where you stopped")}</small></div>
+          <small>{r.by === "days" ? (fc && fc.reach > fc.at ? `${tr("At your ḥifẓ pace you'll reach page {p} by the end of the round.", { p: fc.reach })} ${cycleSummary(scope, r.n)}` : cycleSummary(scope, r.n)) : r.by === "min" ? tr("Tick it once you've read") : tr("Carries on from where you stopped")}</small></div>
         <Stepper value={Math.max(lim.min, Math.min(lim.max, r.n))} min={lim.min} max={lim.max} step={lim.step} unit={r.by === "days" ? "days" : r.by === "min" ? "min" : undefined} onChange={(n) => set({ n })} />
       </div>
       {r.by === "days" && <button type="button" className="linkbtn" onClick={() => { set({}); toast(tr("New round from today, starting at juz 1.")); }}>{tr("Restart the round today")}</button>}

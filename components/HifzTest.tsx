@@ -4,14 +4,14 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { addDays, todayKey } from "@/lib/dates";
 import { burst, haptic, useBackClose } from "@/lib/fx";
-import { cueOf, loadTests, pageAyahs, pagesLabel, parsePages, saveGrade, saveSession, strength, weakPages, type Ayah, type Grade } from "@/lib/hifzTest";
+import { cueOf, loadTests, makeTestQ, pagesLabel, parsePages, qKey, saveGrade, saveSession, startOf, strength, weakPages, type Grade, type Level, type TestQ } from "@/lib/hifzTest";
 import { num, tr } from "@/lib/i18n";
 import { juzOf, juzRange, pagesBefore } from "@/lib/scoring";
 import { useStore } from "@/lib/store";
 import { Segmented, tap } from "./ui";
 
 type Source = "today" | "week" | "juz" | "all" | "weak" | "custom";
-interface Q { page: number; cue: Ayah; next: Ayah }
+type Q = TestQ;
 
 /** Pages for each choice. */
 function usePageSets() {
@@ -31,29 +31,21 @@ function usePageSets() {
   }, [days, prefs]);
 }
 
-async function makeQuestion(pages: number[], done: number, avoid: Set<string>): Promise<Q | null> {
-  const inSet = new Set(pages);
-  for (let tries = 0; tries < 8; tries++) {
-    const page = pages[Math.floor(Math.random() * pages.length)];
-    const ay = await pageAyahs(page);
-    let pool = ay.slice(0, -1).map((cue, i) => ({ cue, next: ay[i + 1] }));
-    // The page's last ayah can be a cue when the next page is memorised too.
-    if (inSet.has(page + 1) || page + 1 <= done) {
-      try { const nx = await pageAyahs(page + 1); if (nx[0] && ay.length) pool.push({ cue: ay[ay.length - 1], next: nx[0] }); } catch { /* offline */ }
-    }
-    pool = pool.filter((x) => x.next.s === x.cue.s && !avoid.has(`${x.cue.n}`));
-    if (!pool.length) continue;
-    const pick = pool[Math.floor(Math.random() * pool.length)];
-    return { page, ...pick };
-  }
-  return null;
-}
+const levels = (): { value: Level; label: string; sub: string; desc: string }[] => [
+  { value: "easy", label: tr("Easy"), sub: tr("What comes next?"), desc: tr("You see the end of an ayah. Recite the next one from memory, then check yourself honestly.") },
+  { value: "medium", label: tr("Medium"), sub: tr("What came before?"), desc: tr("Tathbīt: you see the start of an ayah. Recite the ayah before it, the way a teacher tests you backwards.") },
+  { value: "hard", label: tr("Expert"), sub: tr("Sūrah, page starts, numbers"), desc: tr("For those who carry the Qur'an: find which sūrah an ayah is from, recite how a page starts, or recite an ayah from its number.") },
+];
 
 /** Full-screen test: read the end of an ayah, recite the next one from memory, then check. */
 export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void }) {
   useBackClose(open, onClose);
   const sets = usePageSets();
-  const [src, setSrc] = useState<Source>("week");
+  const [src, setSrc] = useState<Source>("all");
+  const [level, setLevel] = useState<Level>("easy");
+  useEffect(() => { try { const l = localStorage.getItem("muhasaba-htest-level"); if (l === "easy" || l === "medium" || l === "hard") setLevel(l); } catch { /* ignore */ } }, []);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const LEVELS = levels();
   const [custom, setCustom] = useState("");
   useEffect(() => { try { setCustom(localStorage.getItem("muhasaba-htest-pages") || ""); } catch { /* ignore */ } }, []);
   const customPages = useMemo(() => parsePages(custom), [custom]);
@@ -70,9 +62,9 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
 
   const pages = src === "custom" ? customPages : sets[src];
   const next = async (done: { q: Q; g: Grade }[]) => {
-    setBusy(true); setErr(""); setShown(false);
+    setBusy(true); setErr(""); setShown(false); setChosen(null);
     try {
-      const nq = await makeQuestion(pages, sets.done, new Set(done.map((r) => `${r.q.cue.n}`)));
+      const nq = await makeTestQ(level, pages, sets.done, new Set(done.map((r) => qKey(r.q))));
       if (!nq && done.length) {
         // Every ayah of these pages has been asked: finish here.
         saveSession(todayKey(), done.length, Math.round((done.reduce((a, r) => a + r.g, 0) / (done.length * 2)) * 100));
@@ -102,10 +94,10 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
   const pct = results.length ? Math.round((results.reduce((a, r) => a + r.g, 0) / (results.length * 2)) * 100) : 0;
   const store = loadTests();
   const SOURCES: { value: Source; label: string; sub: string }[] = [
-    { value: "today", label: "Latest", sub: `${sets.today.length} p.` },
-    { value: "week", label: "This week", sub: `${sets.week.length} p.` },
+    { value: "all", label: "From Al-Fātiḥah", sub: tr("pages 1–{n}", { n: sets.all.length }) },
     { value: "juz", label: "This juz", sub: `${sets.juz.length} p.` },
-    { value: "all", label: "Everything", sub: `${sets.all.length} p.` },
+    { value: "week", label: "This week", sub: `${sets.week.length} p.` },
+    { value: "today", label: "Latest", sub: `${sets.today.length} p.` },
   ];
   if (sets.weak.length) SOURCES.push({ value: "weak", label: "Weak pages", sub: `${sets.weak.length} p.` });
   SOURCES.push({ value: "custom", label: "Choose pages", sub: customPages.length ? `${customPages.length} p.` : "1–3, 10…" });
@@ -125,7 +117,15 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
             <div className="ht-body">
               <div className="ht-icon" aria-hidden="true">🧠</div>
               <h3>{tr("Test your ḥifẓ")}</h3>
-              <p className="ht-sub">{tr("You see the end of an ayah. Recite the next one from memory, then check yourself honestly.")}</p>
+              <p className="ht-sub">{LEVELS.find((l) => l.value === level)!.desc}</p>
+              <div className="lab">{tr("Level")}</div>
+              <div className="ht-levels">
+                {LEVELS.map((l) => (
+                  <motion.button key={l.value} className={`ht-opt ${level === l.value ? "on" : ""}`} onClick={() => { setLevel(l.value); try { localStorage.setItem("muhasaba-htest-level", l.value); } catch { /* ignore */ } haptic(6); }} {...tap}>
+                    <b>{l.label}</b><small>{l.sub}</small>
+                  </motion.button>
+                ))}
+              </div>
               <div className="lab">{tr("Which pages?")}</div>
               <div className="ht-src">
                 {SOURCES.map((s) => (
@@ -157,18 +157,55 @@ export function HifzTest({ open, onClose }: { open: boolean; onClose: () => void
 
           {phase === "q" && q && (
             <AnimatePresence mode="wait">
-              <motion.div key={q.cue.n} className="ht-body" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }}>
-                <div className="ht-meta"><span>{tr("Page {p}", { p: q.page })}</span><span dir="rtl" lang="ar">{q.cue.sName} · {q.cue.a}</span></div>
-                <div className="ht-cue" dir="rtl" lang="ar">{cueOf(q.cue.text)}</div>
-                <p className="ht-ask">{tr("Recite the next ayah ({a}).", { a: q.next.a })}</p>
+              <motion.div key={qKey(q)} className="ht-body" initial={{ opacity: 0, x: 30 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 }}>
+                {(q.kind === "next" || q.kind === "prev") && <>
+                  <div className="ht-meta"><span>{tr("Page {p}", { p: q.page })}</span><span dir="rtl" lang="ar">{q.show.sName} · {q.show.a}</span></div>
+                  <div className="ht-cue" dir="rtl" lang="ar">{q.kind === "next" ? cueOf(q.show.text) : startOf(q.show.text)}</div>
+                  <p className="ht-ask">{q.kind === "next" ? tr("Recite the next ayah ({a}).", { a: q.answer.a }) : tr("Recite the ayah before it ({a}).", { a: q.answer.a })}</p>
+                </>}
+                {q.kind === "where" && <>
+                  <div className="ht-meta"><span>{tr("Expert")}</span><span /></div>
+                  <div className="ht-cue" dir="rtl" lang="ar">{startOf(q.show.text, 28)}</div>
+                  <p className="ht-ask">{tr("Which sūrah is this ayah from?")}</p>
+                  <div className="ht-choices">
+                    {q.choices!.map((c) => {
+                      const st = chosen == null ? "" : c.s === q.answer.s ? "right" : c.s === chosen ? "wrong" : "dim";
+                      return (
+                        <motion.button key={c.s} className={`ht-choice ${st}`} disabled={chosen != null} dir="rtl" lang="ar" {...tap}
+                          onClick={() => { setChosen(c.s); setShown(true); haptic(c.s === q.answer.s ? 14 : [10, 40, 10]); }}>{c.name}</motion.button>
+                      );
+                    })}
+                  </div>
+                </>}
+                {q.kind === "pagestart" && <>
+                  <div className="ht-meta"><span>{tr("Expert")}</span><span>{tr("Juz {j}", { j: juzOf(q.page) })}</span></div>
+                  <div className="ht-big num">{tr("Page {p}", { p: q.page })}</div>
+                  <p className="ht-ask">{tr("Recite the first ayah that starts on this page.")}</p>
+                </>}
+                {q.kind === "bynum" && <>
+                  <div className="ht-meta"><span>{tr("Expert")}</span><span>{tr("Ayah by number")}</span></div>
+                  <div className="ht-big" dir="rtl" lang="ar">{q.show.sName} · <span className="num">{q.show.a}</span></div>
+                  <p className="ht-ask">{tr("Recite this ayah.")}</p>
+                </>}
+
                 <AnimatePresence initial={false}>
                   {shown ? (
-                    <motion.div key="ans" className="ht-ans" dir="rtl" lang="ar" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>{q.next.text}</motion.div>
-                  ) : (
+                    <motion.div key="ans" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+                      {q.kind !== "where" && <div className="ht-ans" dir="rtl" lang="ar">{q.answer.text}</div>}
+                      {q.kind !== "next" && q.kind !== "prev" && (
+                        <p className="ht-where" dir="auto"><span dir="rtl" lang="ar">{q.answer.sName} · {q.answer.a}</span> · {tr("page {p}", { p: q.page })}</p>
+                      )}
+                    </motion.div>
+                  ) : q.kind !== "where" && (
                     <motion.button key="show" className="btn big" onClick={() => { setShown(true); haptic(8); }} {...tap}>{tr("Check")}</motion.button>
                   )}
                 </AnimatePresence>
-                {shown && (
+                {shown && q.kind === "where" && (
+                  <motion.button className="btn big" initial={{ opacity: 0 }} animate={{ opacity: 1 }} onClick={(e) => grade(chosen === q.answer.s ? 2 : 0, e)} {...tap}>
+                    {chosen === q.answer.s ? tr("Correct · next") : tr("Next")}
+                  </motion.button>
+                )}
+                {shown && q.kind !== "where" && (
                   <motion.div className="ht-grades" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                     <motion.button className="g0" onClick={(e) => grade(0, e)} {...tap}>✗<small>{tr("Forgot")}</small></motion.button>
                     <motion.button className="g1" onClick={(e) => grade(1, e)} {...tap}>≈<small>{tr("Small slip")}</small></motion.button>
@@ -217,7 +254,7 @@ export function HifzTestRow() {
     <>
       <motion.button className="htrow" onClick={() => { setOpen(true); haptic(8); }} {...tap}>
         <span className="hr-ico" aria-hidden="true">🧠</span>
-        <span><b>{tr("Test your ḥifẓ")}</b><small>{weak ? tr("{n} weak pages to revise", { n: num(weak) }) : tr("Recite the next ayah, check yourself")}</small></span>
+        <span><b>{tr("Test your ḥifẓ")}</b><small>{weak ? tr("{n} weak pages to revise", { n: num(weak) }) : tr("Next ayah, previous ayah, or expert mode")}</small></span>
         <span className="hr-go" aria-hidden="true">›</span>
       </motion.button>
       <HifzTest open={open} onClose={() => setOpen(false)} />

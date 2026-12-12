@@ -1,6 +1,7 @@
 import { MUSHAF_PAGES } from "./constants";
 import { addDays, parseKey } from "./dates";
 import { juzOf, juzRange, pagesBefore } from "./scoring";
+import { goalPrefs, on, pagesFor } from "./goals";
 import type { DayLog, Prefs } from "./types";
 import { tr } from "./i18n";
 
@@ -26,7 +27,7 @@ export interface RevPrefs { src: "mem" | "all"; by: "days" | "juz" | "pages" | "
 export const REV_DEFAULT: RevPrefs = { src: "mem", by: "juz", n: 1 };
 export const revPrefs = (p: Prefs): RevPrefs => ({ ...REV_DEFAULT, ...(p.goals?.rev ?? {}) });
 
-export interface RevItem { from: number; to: number; juz?: number; partial?: boolean; surahs?: [string, string] }
+export interface RevItem { from: number; to: number; juz?: number; partial?: boolean; surahs?: [string, string]; ahead?: boolean }
 export interface RevPlan {
   kind: "ranges" | "min" | "empty";
   items: RevItem[];
@@ -36,9 +37,25 @@ export interface RevPlan {
   scope: number;
   /** Cycle mode: which day of the cycle this is, and when it started and ends. */
   cycle?: { day: number; of: number; start: string; end: string; next: string };
+  /** Cycle mode: memorised when the round began, and where your ḥifẓ plan takes you by its last day. */
+  forecast?: { at: number; reach: number };
   /** Juz mode: today's first juz and the last juz you can pick from. */
   juz?: number;
   lastJuz?: number;
+}
+
+/**
+ * Where the ḥifẓ plan takes you over `n` days from `start`: pages memorised at the start plus each day's planned
+ * portion (following planned changes, e.g. 4 a day from page 200). Uses the plan, not what gets logged, so the
+ * round stays the same from its first day to its last.
+ */
+export function projectPages(days: Record<string, DayLog>, prefs: Prefs, start: string, n: number) {
+  const at = Math.floor(pagesBefore(days, prefs, start));
+  const g = goalPrefs(prefs);
+  if (!on(g, "hifz")) return { at, reach: at };
+  let p = at;
+  for (let i = 0; i < n && p < MUSHAF_PAGES; i++) p += pagesFor(g, addDays(start, i), p + 1);
+  return { at, reach: Math.min(MUSHAF_PAGES, Math.floor(p + 1e-6)) };
 }
 
 const daysBetween = (a: string, b: string) => Math.round((parseKey(b).getTime() - parseKey(a).getTime()) / 86400000);
@@ -105,12 +122,15 @@ export function revPlan(days: Record<string, DayLog>, prefs: Prefs, date: string
     const since = Math.max(0, daysBetween(anchor, date));
     const idx = since % n;
     const start = addDays(date, -idx);
-    // The cycle covers what was memorised when it began (pages learnt since join the next one).
-    let scope = r.src === "all" ? MUSHAF_PAGES : Math.floor(pagesBefore(days, prefs, start));
+    // The round covers what you'll have memorised by its last day if you keep to your ḥifẓ plan: the old juz go
+    // first (front-loaded), the newest pages last, by when they're memorised.
+    const forecast = r.src === "all" ? undefined : projectPages(days, prefs, start, n);
+    let scope = r.src === "all" ? MUSHAF_PAGES : forecast!.reach;
     if (!scope) scope = memorised;
     const cycle = { day: idx + 1, of: n, start, end: addDays(start, n - 1), next: addDays(start, n) };
-    const items = cycleDay(scope, n, idx);
-    return { kind: items.length ? "ranges" : "empty", items, scope, cycle };
+    const have = memorised + (Number(days[date]?.quran.mem) || 0);
+    const items = cycleDay(scope, n, idx).map((it) => (r.src === "mem" && it.to > have ? { ...it, ahead: true } : it));
+    return { kind: items.length ? "ranges" : "empty", items, scope, cycle, forecast };
   }
 
   const scope = r.src === "all" ? MUSHAF_PAGES : memorised;
@@ -153,7 +173,7 @@ export function murajaaPlan(days: Record<string, DayLog>, prefs: Prefs, date: st
 }
 
 /** "Juz 1–12 in 10 days: 2 juz on the first 2 days, then 1 a day." */
-export function cycleSummary(scope: number, n: number) {
+export function cycleSummary(scope: number, n: number, short = false) {
   if (scope < 1) return tr("Starts once you've memorised something");
   const J = juzOf(scope);
   if (J < n) {
@@ -161,6 +181,7 @@ export function cycleSummary(scope: number, n: number) {
     return tr("{p} pages in {n} days: about {x} a day", { p: scope, n, x: per });
   }
   const base = Math.floor(J / n), extra = J % n;
+  if (short) return extra ? tr("{a} juz on the first {e} days, then {b} a day", { a: base + 1, e: extra, b: base }) : tr("{b} juz a day", { b: base });
   if (!extra) return tr("Juz 1–{j} in {n} days: {b} juz a day", { j: J, n, b: base });
   return tr("Juz 1–{j} in {n} days: {a} juz on the first {e} days, then {b} a day", { j: J, n, a: base + 1, e: extra, b: base });
 }
